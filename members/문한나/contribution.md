@@ -1,0 +1,71 @@
+# 문한나 기여 기록
+
+## 담당 역할
+
+어르신용 AI 아바타 복약·일정 알람 앱에서 **캐릭터 5명(나비·서윤·지은·준호·도윤)**의 이미지(자세·표정), 대사와 음성, AI 대화 설정을 맡았다.
+홈 화면에서 시간·날씨·일정에 맞춰 캐릭터 자세와 대사·음성이 바뀌는 부분을 만들었다.
+날씨·서버·일정·계정 코드(허소윤 담당)는 수정하지 않고 값만 읽어서 썼다.
+
+- 작업 브랜치: `문한나/members` → `문한나/design-refinement`
+- 주요 파일: `src/weather-schedule-app/src/features/avatar/`, `src/weather-schedule-app/src/components/home/`(캐릭터 표시), `src/weather-schedule-app/assets/characters/`, `src/weather-schedule-app/assets/voices/`
+- 자세한 구조: [캐릭터 시스템 리포트](Expo%20README.md)
+
+## 작업 내용과 증빙
+
+### 1. 기획·디자인 자료 (4~10주차)
+| 날짜 | 작업 | 커밋 |
+| --- | --- | --- |
+| 10/02 | 와이어프레임·디자인 이미지 업로드 | [`569bac4`](https://github.com/soyun-h/senior-app/commit/569bac4) |
+| 10/07 | 5주차 회고와 프로젝트 스펙 정리 | [`eab6638`](https://github.com/soyun-h/senior-app/commit/eab6638) |
+| 10/13, 10/20 | 디자인 자료·화면 PDF 업로드 | [`e92fd39`](https://github.com/soyun-h/senior-app/commit/e92fd39), [`9ba9a48`](https://github.com/soyun-h/senior-app/commit/9ba9a48) |
+| 10/07~11/19 | 주차별 개인 회고 작성 | [`933b14f`](https://github.com/soyun-h/senior-app/commit/933b14f), [`c4cf6eb`](https://github.com/soyun-h/senior-app/commit/c4cf6eb), [`a1ee342`](https://github.com/soyun-h/senior-app/commit/a1ee342), [`771307b`](https://github.com/soyun-h/senior-app/commit/771307b), [`f48272e`](https://github.com/soyun-h/senior-app/commit/f48272e) |
+
+### 2. 캐릭터 이미지와 입 모양 (11주차)
+| 날짜 | 작업 | 커밋 |
+| --- | --- | --- |
+| 11/18 | 남은 캐릭터 입 모양·격려 이미지 추가 | [`9e18683`](https://github.com/soyun-h/senior-app/commit/9e18683) |
+| 11/19 | 나비 '아'·'이'·'오' 입 모양 반영, 5명 입 모양 에셋 지원 | [`9feab1c`](https://github.com/soyun-h/senior-app/commit/9feab1c), [`ec28dff`](https://github.com/soyun-h/senior-app/commit/ec28dff), [`fb61933`](https://github.com/soyun-h/senior-app/commit/fb61933) |
+| 11/19 | 입 모양 잔상 제거, 도윤 잘린 어깨 보완 | [`0066d52`](https://github.com/soyun-h/senior-app/commit/0066d52), [`f701472`](https://github.com/soyun-h/senior-app/commit/f701472) |
+| 11/22 | 보완된 자세 이미지 반영, 입 모양 이미지 제거(고정 이미지로 결정) | [`e7914f0`](https://github.com/soyun-h/senior-app/commit/e7914f0) |
+
+### 3. 홈 화면 캐릭터 대사·자세·음성 연동 (12주차)
+| 날짜 | 작업 | 커밋 |
+| --- | --- | --- |
+| 11/19 | 홈 캐릭터 선택과 자세 미리보기 연결 | [`f9c9a0a`](https://github.com/soyun-h/senior-app/commit/f9c9a0a) |
+| 11/19 | 상황별(인사·밤·일정·비·눈·번개) 대사 35줄·자세·음성 35개 연동 | [`dfec666`](https://github.com/soyun-h/senior-app/commit/dfec666) |
+| 11/19 | 날씨 데모에서 캐릭터 5명 순환, 자세 여백·음성 동기화 개선 | [`4de401d`](https://github.com/soyun-h/senior-app/commit/4de401d), [`3a6f86d`](https://github.com/soyun-h/senior-app/commit/3a6f86d) |
+| 11/19 | 입 모양 전환 조정과 캐릭터 레이아웃·날씨 안내 배치 개선 | [`cac3987`](https://github.com/soyun-h/senior-app/commit/cac3987), [`af34c90`](https://github.com/soyun-h/senior-app/commit/af34c90), [`c8ff8f4`](https://github.com/soyun-h/senior-app/commit/c8ff8f4), [`517cea7`](https://github.com/soyun-h/senior-app/commit/517cea7), [`9e7fb4d`](https://github.com/soyun-h/senior-app/commit/9e7fb4d), [`faffe5a`](https://github.com/soyun-h/senior-app/commit/faffe5a) |
+| 11/23 | 캐릭터 제스처와 대사 출력 정리, 공용 날씨 안내·내비게이션 반영 | [`ac9aeec`](https://github.com/soyun-h/senior-app/commit/ac9aeec) |
+| 11/24 | 동작 줄이기 설정 확인과 실제 일정 연결 테스트 추가 | [`0b57d94`](https://github.com/soyun-h/senior-app/commit/0b57d94) |
+| 11/25 | 캐릭터를 움직임 없는 고정 이미지로 표시, 변경 과정·결정 문서화, 안 쓰는 영상 코드 정리 | [`78d2570`](https://github.com/soyun-h/senior-app/commit/78d2570), [`4754e9e`](https://github.com/soyun-h/senior-app/commit/4754e9e), [`63a8e60`](https://github.com/soyun-h/senior-app/commit/63a8e60) |
+
+### 4. 캐릭터 성격 유지와 AI 대화 가이드 (13주차)
+| 날짜 | 작업 | 커밋 |
+| --- | --- | --- |
+| 11/28 | 캐릭터 5개 설정 카드&대화 가이드: 캐릭터별 말투·자주 쓰는 말·피할 말·예시 대사, 공통 규칙 7개 영역, 사용자 기억 요약(최대 10줄), 테스트 대본 30개 | [`a68d4b1`](https://github.com/soyun-h/senior-app/commit/a68d4b1) |
+
+### 5. 표정·이벤트 이미지 (13주차)
+| 날짜 | 작업 | 커밋 |
+| --- | --- | --- |
+| 11/28 | 속상한 표정(worry) 이미지 5장, 배경 윤곽선, 배경 없는 PNG, 가장자리 수정 | [`6ef56c0`](https://github.com/soyun-h/senior-app/commit/6ef56c0), [`6d3a110`](https://github.com/soyun-h/senior-app/commit/6d3a110), [`a1ac886`](https://github.com/soyun-h/senior-app/commit/a1ac886), [`28c36d1`](https://github.com/soyun-h/senior-app/commit/28c36d1) |
+| 11/29 | 생일 축하 이미지 5장(케이크·생일모자)과 캐릭터별 축하 대사 | [`e1c2340`](https://github.com/soyun-h/senior-app/commit/e1c2340) |
+| 11/29 | 설날·추석용 한복 이미지 5장, 크기 맞춤과 소매 잘림 수정 | [`5b18009`](https://github.com/soyun-h/senior-app/commit/5b18009), [`5d26629`](https://github.com/soyun-h/senior-app/commit/5d26629), [`df1fa38`](https://github.com/soyun-h/senior-app/commit/df1fa38) |
+
+### 6. 생일·명절 홈 이벤트 (13주차)
+| 날짜 | 작업 | 커밋 |
+| --- | --- | --- |
+| 11/29 | 날씨·인사 대사가 끝나면 생일·설날·추석 인사와 이벤트 이미지를 6초 보여 주고 기본 이미지로 돌아가는 기능(하루 한 번), 2027~2030 명절 날짜, 테스트 | [`f3d34bb`](https://github.com/soyun-h/senior-app/commit/f3d34bb) |
+
+전체 커밋 목록: [문한나/design-refinement 커밋 기록](https://github.com/soyun-h/senior-app/commits/%EB%AC%B8%ED%95%9C%EB%82%98/design-refinement)
+
+## 최종 결과
+
+- 캐릭터 5명 × 자세 이미지(기본·인사·OK·응원·프로필)와 표정·이벤트 이미지(속상함·생일·한복)를 배경 없이 윤곽선으로 잘라 홈 화면에 표시한다.
+- 시간·날씨·일정 상황 7가지에 맞춰 캐릭터별 대사 35줄과 녹음 음성 35개가 자세와 함께 바뀐다. 대사가 끝나면 기본 자세로 돌아간다.
+- 캐릭터별 설정 카드와 공통 대화 규칙을 AI 대화 프롬프트에 넣어, 모델을 따로 학습시키지 않고도 5명의 말투와 성격이 유지되도록 했다. 테스트 대본 30개로 확인할 수 있다.
+- 생일·설날·추석에는 첫 대사 뒤에 이벤트 인사와 이미지(케이크·한복)가 잠깐 나온다.
+
+## 남은 일
+
+- 생년월일 저장(허소윤 담당 계정 데이터)과 연결해 생일 이벤트 실제 동작
+- 이벤트 대사 녹음, 계절별 옷 이미지, 속상함 자세 대사 연결
