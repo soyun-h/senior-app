@@ -25,7 +25,8 @@ test('character dialogue sits above the weather message instead of on top of it'
 
 test('the static character shows the situation pose while speaking and can replay the line', () => {
   const home = read('src/screens/HomeScreen.tsx');
-  assert.match(home, /<DialogueAvatar key=\{`\$\{character\.id\}:\$\{situation\}`\} character=\{character\} situation=\{situation\} pose=\{pose\}\/>/);
+  assert.match(home, /const dialogueKey = `\$\{character\.id\}:\$\{situation\}`;/);
+  assert.match(home, /<DialogueAvatar key=\{dialogueKey\} character=\{character\} situation=\{situation\} pose=\{pose\} onPhase=\{onPhase\}\/>/);
 
   const avatar = read('src/components/home/DialogueAvatar.tsx');
   assert.match(avatar, /useHomeDialogueAudio\(characterVoices\[character\.id\]\[situation\]\)/);

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { birthdayLines, isBirthday } from '../src/features/avatar/birthdayGreeting.ts';
 import { homeDialogue } from '../src/features/avatar/homeDialoguePresentation.ts';
+import { homeEvent } from '../src/features/avatar/homeEvents.ts';
 
 const at = (month, day, hour = 9) => new Date(2027, month - 1, day, hour);
 
@@ -21,15 +22,16 @@ test('a February 29 birthday is celebrated on February 28 in common years', () =
   assert.equal(isBirthday('1944-02-29', new Date(2028, 1, 29)), true);
 });
 
-test('on the birthday the home shows the birthday pose and line before weather, night and schedules', () => {
+test('on the birthday the first line is still the weather line, then the birthday event follows', () => {
   const busy = { schedules: [{ time: '8:00', completed: false }], condition: 'thunder', birthday: '1948-03-15' };
   for (const id of Object.keys(birthdayLines)) {
-    const line = homeDialogue(id, { ...busy, now: at(3, 15, 23) });
-    assert.equal(line.situation, 'birthday');
-    assert.equal(line.pose, 'birthday');
-    assert.equal(line.text, birthdayLines[id]);
+    assert.equal(homeDialogue(id, { ...busy, now: at(3, 15, 23) }).situation, 'thunder');
+    const event = homeEvent(id, { birthday: busy.birthday, now: at(3, 15, 23) });
+    assert.equal(event.kind, 'birthday');
+    assert.equal(event.pose, 'birthday');
+    assert.equal(event.text, birthdayLines[id]);
   }
-  assert.equal(homeDialogue('char1', { ...busy, now: at(3, 16, 23) }).situation, 'thunder');
+  assert.equal(homeEvent('char1', { birthday: busy.birthday, now: at(3, 16, 23) }), undefined);
 });
 
 test('five different birthday lines, and every character has a birthday image and outline', () => {

@@ -1,6 +1,6 @@
 /*
  * 생일 축하 화면.
- * 어르신 생일에 홈을 열면 날씨·일정보다 먼저, 캐릭터가 케이크를 든 이미지(`birthday` 자세)와 축하 대사를 보여 준다.
+ * 어르신 생일에 홈을 열면 첫 대사(날씨·인사)가 끝난 뒤, 캐릭터가 케이크를 든 이미지(`birthday` 자세)와 축하 대사를 잠깐 보여 준다(homeEvents.ts).
  * 생일 대사는 아직 녹음이 없어 대사창 글자로만 나온다. 녹음이 생기면 characterVoices.ts에 연결한다.
  */
 import type { CharacterId } from './characterTypes.ts';

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import Svg, { ClipPath, Defs, Image, Path } from 'react-native-svg';
-import { imageFor, resolvePose } from '../../features/avatar/characterAssets';
+import { imageFor, outlineKey, resolvePose } from '../../features/avatar/characterAssets';
 import outlines from '../../features/avatar/characterOutlines.json';
 import type { CharacterId, Pose } from '../../features/avatar/characterTypes';
 
@@ -17,7 +17,7 @@ interface CharacterImageProps {
 export function CharacterImage({ characterId, pose = 'idle', label }: CharacterImageProps) {
   const clipId = `character-${useId()}`;
   const resolved = resolvePose(characterId, pose);
-  const outline = characterOutlines[`${characterId}_${resolved}`] ?? characterOutlines[`${characterId}_idle`]!;
+  const outline = characterOutlines[outlineKey(characterId, resolved)] ?? characterOutlines[`${characterId}_idle`]!;
 
   return (
     <Svg
