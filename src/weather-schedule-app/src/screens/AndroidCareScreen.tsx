@@ -259,7 +259,7 @@ export function AndroidCareScreen({ page, status, onStatus, navigate, back, open
   if (page === 'settings') {
     const extra: MenuItem[] = [
       { label: '사진 인증 기록', onPress: () => open('records') },
-      { label: '말벗', onPress: () => open('voice') },
+      // 예전 '말벗' 버튼은 위의 '아바타' 메뉴로 합쳤다.
     ];
     if (bridge) {
       extra.push(
