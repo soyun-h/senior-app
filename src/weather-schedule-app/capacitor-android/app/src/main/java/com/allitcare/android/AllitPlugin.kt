@@ -192,7 +192,10 @@ class AllitPlugin : Plugin() {
     }
 
     override fun handleOnNewIntent(intent: Intent) { notifyListeners("changed", JSObject()) }
-    override fun handleOnResume() { notifyListeners("changed", JSObject()) }
+    override fun handleOnResume() {
+        voicePaused = false
+        notifyListeners("changed", JSObject())
+    }
 
     @PluginMethod fun pickContact(call: PluginCall) = checkedScope(call) {
         // The provider grants temporary access to the selected phone row, including the selected number.
@@ -329,6 +332,7 @@ class AllitPlugin : Plugin() {
     private var voice: TextToSpeech? = null
     private var voiceReady = false
     private var speech: Pair<String, PluginCall>? = null
+    private var speechDeadline: Runnable? = null
 
     private fun isVoicePlaybackAllowed(): Boolean {
         val audio = context.getSystemService(AudioManager::class.java)
@@ -358,23 +362,39 @@ class AllitPlugin : Plugin() {
 
     private var recognition: SpeechRecognizer? = null
     private var recognitionCall: PluginCall? = null
+    private var recognitionDeadline: Runnable? = null
 
-    @PluginMethod fun recognizeOnHome(call: PluginCall) = checked(call) {
-        check(recognitionCall == null && speech == null) { "기존 음성 입력이나 재생이 끝난 뒤 다시 시도해 주세요." }
-        check(SpeechRecognizer.isRecognitionAvailable(context)) { "한국어 음성 인식을 사용할 수 없어요. 글로 입력해 주세요." }
-        recognitionCall = call
-        if (getPermissionState("microphone") == PermissionState.GRANTED) startRecognition(call)
-        else try {
-            requestPermissionForAlias("microphone", call, "homeMicrophonePermission")
-        } catch (error: Exception) {
-            finishRecognition(error = "마이크 권한을 요청하지 못했어요.")
+    private var voicePaused = false
+    private var microphoneRequestPending = false
+
+    private fun microphoneStatus() = JSObject().put("granted", getPermissionState("microphone") == PermissionState.GRANTED)
+
+    @PluginMethod fun homeMicrophoneStatus(call: PluginCall) = checked(call) {
+        call.resolve(microphoneStatus())
+    }
+
+    @PluginMethod fun requestHomeMicrophone(call: PluginCall) = checked(call) {
+        check(!voicePaused && !microphoneRequestPending) { "마이크 권한 안내가 끝난 뒤 다시 시도해 주세요." }
+        if (getPermissionState("microphone") == PermissionState.GRANTED) call.resolve(microphoneStatus())
+        else {
+            microphoneRequestPending = true
+            try { requestPermissionForAlias("microphone", call, "homeMicrophonePermission") }
+            catch (error: Exception) { microphoneRequestPending = false; throw error }
         }
     }
 
-    @PermissionCallback private fun homeMicrophonePermission(call: PluginCall) = checked(call) {
-        if (recognitionCall !== call) return@checked
-        if (getPermissionState("microphone") == PermissionState.GRANTED) startRecognition(call)
-        else finishRecognition(error = "휴대전화 설정에서 마이크 권한을 허용한 뒤 다시 시도해 주세요.")
+    @PermissionCallback private fun homeMicrophonePermission(call: PluginCall) {
+        microphoneRequestPending = false
+        checked(call) { call.resolve(microphoneStatus()) }
+    }
+
+    @PluginMethod fun recognizeOnHome(call: PluginCall) = checked(call) {
+        check(!voicePaused && !microphoneRequestPending) { "홈 화면이 활성화된 뒤 다시 시도해 주세요." }
+        check(recognitionCall == null && speech == null) { "기존 음성 입력이나 재생이 끝난 뒤 다시 시도해 주세요." }
+        check(getPermissionState("microphone") == PermissionState.GRANTED) { "설정에서 마이크 권한을 확인해 주세요." }
+        check(SpeechRecognizer.isRecognitionAvailable(context)) { "한국어 음성 인식을 사용할 수 없어요. 글로 입력해 주세요." }
+        recognitionCall = call
+        startRecognition(call)
     }
 
     private fun startRecognition(call: PluginCall) {
@@ -395,10 +415,13 @@ class AllitPlugin : Plugin() {
                 override fun onResults(results: Bundle?) { if (alive()) finishRecognition(text(results)) }
                 override fun onError(error: Int) {
                     if (!alive()) return
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        finishRecognition()
+                        return
+                    }
                     finishRecognition(error = when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "마이크 권한을 확인한 뒤 다시 시도해 주세요."
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "음성 인식 연결을 확인한 뒤 다시 시도해 주세요."
-                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "인식된 말이 없어요. 다시 말하거나 글로 입력해 주세요."
                         else -> "음성을 인식하지 못했어요. 다시 말하거나 글로 입력해 주세요."
                     })
                 }
@@ -406,6 +429,9 @@ class AllitPlugin : Plugin() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
+            recognitionDeadline = Runnable {
+                if (alive()) finishRecognition(error = "음성 인식이 응답하지 않아요.")
+            }.also { bridge.webView.postDelayed(it, 45_000) }
             input.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
@@ -421,6 +447,8 @@ class AllitPlugin : Plugin() {
         val input = recognition
         recognitionCall = null
         recognition = null
+        recognitionDeadline?.let { bridge.webView.removeCallbacks(it) }
+        recognitionDeadline = null
         runCatching { input?.cancel() }
         runCatching { input?.destroy() }
         if (error == null) call.resolve(JSObject().put("text", text)) else call.reject(error)
@@ -432,6 +460,7 @@ class AllitPlugin : Plugin() {
     }
 
     @PluginMethod fun speak(call: PluginCall) = checked(call) {
+        check(!voicePaused) { "홈 화면이 활성화된 뒤 다시 시도해 주세요." }
         check(recognitionCall == null) { "음성 입력이 끝난 뒤 답변을 읽을 수 있어요." }
         val text = call.getString("text").orEmpty()
         require(text.isNotBlank() && text.length <= TextToSpeech.getMaxSpeechInputLength())
@@ -439,6 +468,12 @@ class AllitPlugin : Plugin() {
         endSpeech()
         val id = UUID.randomUUID().toString()
         speech = id to call
+        speechDeadline = Runnable {
+            if (speech?.first == id) {
+                voice?.stop()
+                endSpeech("음성 재생을 완료하지 못했어요.")
+            }
+        }.also { bridge.webView.postDelayed(it, maxOf(15_000L, text.length * 320L)) }
         if (voiceReady) startSpeech(text, id) else {
             voice?.shutdown()
             voice = TextToSpeech(context) { result -> activity.runOnUiThread {
@@ -477,6 +512,8 @@ class AllitPlugin : Plugin() {
     private fun endSpeech(error: String? = null) {
         val call = speech?.second ?: return
         speech = null
+        speechDeadline?.let { bridge.webView.removeCallbacks(it) }
+        speechDeadline = null
         if (error == null) call.resolve() else call.reject(error)
     }
 
@@ -486,7 +523,10 @@ class AllitPlugin : Plugin() {
         call.resolve()
     }
     override fun handleOnPause() {
-        if (recognition != null) finishRecognition()
+        voicePaused = true
+        finishRecognition()
+        voice?.stop()
+        endSpeech()
     }
     override fun handleOnDestroy() {
         finishRecognition()

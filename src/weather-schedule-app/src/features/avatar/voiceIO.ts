@@ -1,25 +1,5 @@
 import { android } from '../android/bridge';
 
-type Recognition = {
-  lang: string;
-  interimResults: boolean;
-  start(): void;
-  abort(): void;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  onstart: (() => void) | null;
-  onspeechend: (() => void) | null;
-};
-
-const inputErrors: Record<string, string> = {
-  'not-allowed': '마이크 권한을 허용한 뒤 다시 말해 주세요.',
-  'service-not-allowed': '이 브라우저에서 음성 인식 사용이 제한되어 있어요.',
-  'audio-capture': '마이크 연결을 확인해 주세요.',
-  'language-not-supported': '이 기기에서 한국어 음성 인식을 사용할 수 없어요.',
-  network: '음성 인식에 연결하지 못했어요. 연결을 확인하거나 글로 입력해 주세요.',
-};
-
 let voiceSequence = 0;
 
 function waitForListener(ready: Promise<void> | undefined, signal: AbortSignal) {
@@ -33,65 +13,26 @@ function waitForListener(ready: Promise<void> | undefined, signal: AbortSignal) 
   });
 }
 
-export function canRecognizeKorean() {
-  if (android) return true;
-  if (typeof window === 'undefined' || !window.isSecureContext) return false;
-  const browser = window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
-  return typeof (browser.SpeechRecognition ?? browser.webkitSpeechRecognition) === 'function';
-}
-
 export async function recognizeKorean(signal: AbortSignal,
   onProgress?: (phase: 'listening' | 'partial' | 'processing', text?: string) => void) {
   const bridge = android;
-  if (bridge) {
-    const key = `recognition-${++voiceSequence}`;
-    const listener = await bridge.addListener('recognitionProgress', event => {
-      if (event?.key === key && !signal.aborted) onProgress?.(event.phase, event.text);
-    });
-    const stop = () => { void bridge.stopHomeRecognition({ key }).catch(() => {}); };
-    try {
-      await waitForListener(listener.ready, signal);
-      if (signal.aborted) return;
-      signal.addEventListener('abort', stop, { once: true });
-      return (await bridge.recognizeOnHome({ key })).text?.trim();
-    } finally {
-      signal.removeEventListener('abort', stop);
-      await listener.remove();
-    }
-  }
-  if (typeof window === 'undefined' || !window.isSecureContext) {
-    throw new Error('마이크는 HTTPS 또는 localhost에서 사용할 수 있어요.');
-  }
-  const browser = window as Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-  const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-  if (!Recognizer) throw new Error('이 브라우저에서 마이크를 열 수 없어요. 글로 입력해 주세요.');
-  return new Promise<string | undefined>((resolve, reject) => {
-    const input = new Recognizer();
-    input.lang = 'ko-KR';
-    input.interimResults = true;
-    let heard: string | undefined;
-    function finish(error?: string) {
-      signal.removeEventListener('abort', stop);
-      input.onresult = input.onerror = input.onend = input.onstart = input.onspeechend = null;
-      if (error) reject(new Error(error));
-      else resolve(heard);
-    }
-    function stop() { finish(); input.abort(); }
-    input.onstart = () => onProgress?.('listening');
-    input.onspeechend = () => onProgress?.('processing');
-    input.onresult = event => {
-      const results = Array.from(event.results);
-      heard = results.filter(result => result.isFinal).map(result => result[0]?.transcript ?? '').join(' ').trim();
-      onProgress?.('partial', results.map(result => result[0]?.transcript ?? '').join(' ').trim());
-    };
-    input.onend = () => finish();
-    input.onerror = ({ error }) => finish(error === 'aborted' || error === 'no-speech' ? undefined
-      : inputErrors[error] ?? '음성을 인식하지 못했어요. 다시 말하거나 글로 입력해 주세요.');
-    if (signal.aborted) return finish();
-    signal.addEventListener('abort', stop, { once: true });
-    try { input.start(); }
-    catch { finish('마이크를 시작하지 못했어요. 다시 시도해 주세요.'); }
+  if (!bridge) return;
+  const key = `recognition-${++voiceSequence}`;
+  const listener = await bridge.addListener('recognitionProgress', event => {
+    if (event?.key === key && !signal.aborted) onProgress?.(event.phase, event.text);
   });
+  let stopping: Promise<void> | undefined;
+  const stop = () => { stopping ??= bridge.stopHomeRecognition({ key }).catch(() => {}); };
+  try {
+    await waitForListener(listener.ready, signal);
+    if (signal.aborted) return;
+    signal.addEventListener('abort', stop, { once: true });
+    return (await bridge.recognizeOnHome({ key })).text?.trim();
+  } finally {
+    signal.removeEventListener('abort', stop);
+    await stopping;
+    await listener.remove();
+  }
 }
 
 export async function speakKorean(text: string, signal: AbortSignal, onProgress?: (phase: 'start' | 'range', start?: number) => void) {
@@ -102,7 +43,8 @@ export async function speakKorean(text: string, signal: AbortSignal, onProgress?
     const listener = await bridge.addListener('speechProgress', event => {
       if (event?.key === key && !signal.aborted) onProgress?.(event.phase, event.start);
     });
-    const stop = () => { void bridge.stopVoice({ key }).catch(() => {}); };
+    let stopping: Promise<void> | undefined;
+    const stop = () => { stopping ??= bridge.stopVoice({ key }).catch(() => {}); };
     try {
       // Progress is optional. A device without it can still speak and use manual scroll.
       await waitForListener(listener.ready, signal).catch(() => {});
@@ -111,6 +53,7 @@ export async function speakKorean(text: string, signal: AbortSignal, onProgress?
       await bridge.speak({ text, key });
     } finally {
       signal.removeEventListener('abort', stop);
+      await stopping;
       await listener.remove();
     }
     return;

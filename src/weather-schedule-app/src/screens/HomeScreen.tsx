@@ -9,6 +9,7 @@ import { DialogueAvatar } from '../components/home/DialogueAvatar';
 import type { CharacterId } from '../features/avatar/characterTypes';
 import { useHomeDialogue } from '../features/avatar/useHomeDialogue';
 import { useHomeVoiceConversation } from '../features/avatar/useHomeVoiceConversation';
+import { useHomeVoiceSettings } from '../features/avatar/useHomeVoiceSettings';
 import { HomeText } from '../components/home/HomeText';
 import { HomeButton } from '../components/home/HomeButton';
 import { ScheduleCard } from '../components/home/ScheduleCard';
@@ -24,9 +25,11 @@ interface HomeScreenProps {
   characterId?: CharacterId;
   onNavigate?: (tab: BottomTabId) => void;
   onSettings?: () => void;
+  voiceControlsOpen: boolean;
+  onCloseVoiceControls: () => void;
 }
 
-export function HomeScreen({ characterId, onNavigate, onSettings }: HomeScreenProps) {
+export function HomeScreen({ characterId, onNavigate, onSettings, voiceControlsOpen, onCloseVoiceControls }: HomeScreenProps) {
   const blurTarget = useRef<ComponentRef<typeof View>>(null);
   const { items, loading, loadError } = useSchedules();
   const today = useToday();
@@ -40,24 +43,13 @@ export function HomeScreen({ characterId, onNavigate, onSettings }: HomeScreenPr
   const { weather, notice, credit } = useWeather();
   const { character, situation, text, pose } = useHomeDialogue(characterId, { schedules: allToday, condition: notice ? undefined : weather?.condition }, demo);
   const avatar = useRef<{ stop(): void }>(null);
-  const voice = useHomeVoiceConversation(character, () => avatar.current?.stop());
   const [greeting, setGreeting] = useState(false);
-  const [composer, setComposer] = useState(false);
   const [draft, setDraft] = useState('');
-  const [unsupported, setUnsupported] = useState(false);
-  const dialogue = unsupported ? '이 환경에서는 음성 인식을 사용할 수 없어요. 글로 입력해 주세요.'
-    : greeting ? text : voice.text;
-  function openComposer() {
-    avatar.current?.stop();
-    if (voice.phase) voice.stop();
-    setComposer(true);
-  }
-  function toggleMicrophone() {
-    if (voice.phase) { voice.stop(); return; }
-    setGreeting(false);
-    if (!voice.start()) { setUnsupported(true); openComposer(); }
-    else setUnsupported(false);
-  }
+  const preferences = useHomeVoiceSettings();
+  const voice = useHomeVoiceConversation(character, () => avatar.current?.stop(),
+    preferences.enabled && !voiceControlsOpen, preferences.foreground, () => setGreeting(false));
+  const dialogue = voice.error ?? (greeting ? text : voice.text);
+  const conversationActive = voice.phase === 'listening' || voice.phase === 'processing' || voice.phase === 'speaking';
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const availableHeight = height - insets.top - insets.bottom;
@@ -67,8 +59,8 @@ export function HomeScreen({ characterId, onNavigate, onSettings }: HomeScreenPr
       <View style={{ width: HOME_CANVAS_WIDTH, height: HOME_CANVAS_HEIGHT, transform: [{ scale }], transformOrigin: 'top left' }}>
         <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}>
           <WeatherBackground condition={weather?.condition ?? 'unknown'}/>
-          <DialogueAvatar key={`${character.id}:${situation}`} character={character} situation={situation} pose={pose} ref={avatar} onGreeting={() => { setUnsupported(false); setGreeting(true); }}
-            conversationActive={!!voice.phase || composer} replySpeaking={!!voice.speech}/>
+          <DialogueAvatar key={`${character.id}:${situation}`} character={character} situation={situation} pose={pose} ref={avatar} onGreeting={() => setGreeting(true)}
+            conversationActive={conversationActive || voiceControlsOpen || (preferences.enabled && voice.phase !== 'error')} replySpeaking={!!voice.speech}/>
         </BlurTargetView>
         <View style={styles.settings}><HomeButton icon="settings" label="설정" onPress={onSettings}/></View>
         <View style={styles.scheduleSection}>
@@ -87,28 +79,38 @@ export function HomeScreen({ characterId, onNavigate, onSettings }: HomeScreenPr
         </View>
         <WeatherMessage weather={weather} notice={notice} displayScale={scale}
           dialogue={voice.recordError && dialogue ? `${dialogue}\n대화 기록을 저장하지 못했어요.` : dialogue}
-          utterance={greeting || unsupported ? undefined : voice.utterance} speech={voice.speech} listening={voice.phase === 'listening'}
-          busy={!!voice.phase} answerRevision={voice.answerRevision} onMicrophone={toggleMicrophone} onType={openComposer}/>
+          utterance={greeting || voice.error ? undefined : voice.utterance} speech={voice.speech} listening={voice.phase === 'listening'}
+          answerRevision={voice.answerRevision}/>
       </View>
     </View>
     <BottomNavigation activeTab="home" onNavigate={onNavigate}/>
-    <Modal visible={composer} transparent animationType="fade" onRequestClose={() => setComposer(false)}>
+    <Modal visible={voiceControlsOpen} transparent animationType="fade" onRequestClose={() => { if (!preferences.busy) onCloseVoiceControls(); }}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View accessibilityViewIsModal style={styles.composer}>
-          <HomeText accessibilityRole="header" style={styles.heading}>글로 입력</HomeText>
+          <HomeText accessibilityRole="header" style={styles.heading}>말벗</HomeText>
+          <HomeText>{preferences.supported
+            ? '자동 대화를 켜면 홈 화면에서 마이크를 사용해요. 휴대전화의 음성 인식 서비스가 음성을 처리하며, 여기에서 언제든 끌 수 있어요.'
+            : '이 환경에서는 자동 음성 인식을 사용할 수 없어요. 글로 대화할 수 있어요.'}</HomeText>
+          {preferences.supported && <Pressable accessibilityRole="switch" accessibilityState={{ checked: preferences.enabled }}
+            accessibilityLabel="자동 음성 대화" disabled={!preferences.ready || preferences.busy} style={styles.composerButton}
+            onPress={() => void preferences.configure(!preferences.enabled)}>
+            <HomeText>자동 음성 대화 {preferences.enabled ? '끄기' : '켜기'}</HomeText>
+          </Pressable>}
+          {preferences.notice && <HomeText accessibilityLiveRegion="polite">{preferences.notice}</HomeText>}
+          <HomeText style={styles.heading}>글로 입력</HomeText>
           <TextInput accessibilityLabel="말벗에게 보낼 글" value={draft} onChangeText={setDraft} multiline
             maxLength={4096} style={styles.input}/>
           <View style={styles.composerActions}>
-            <Pressable accessibilityRole="button" onPress={() => setComposer(false)} style={styles.composerButton}>
+            <Pressable accessibilityRole="button" disabled={preferences.busy} onPress={onCloseVoiceControls} style={styles.composerButton}>
               <HomeText>닫기</HomeText>
             </Pressable>
-            <Pressable accessibilityRole="button" disabled={!draft.trim() || !!voice.phase}
-              accessibilityState={{ disabled: !draft.trim() || !!voice.phase }} style={styles.composerButton}
+            <Pressable accessibilityRole="button" disabled={!draft.trim() || preferences.busy}
+              accessibilityState={{ disabled: !draft.trim() || preferences.busy }} style={styles.composerButton}
               onPress={() => {
-                setGreeting(false); setUnsupported(false);
-                voice.submit(draft); setDraft(''); setComposer(false);
+                setGreeting(false);
+                voice.submit(draft); setDraft(''); onCloseVoiceControls();
               }}>
-              <HomeText style={{ color: !draft.trim() || voice.phase ? '#66786D' : '#006954' }}>글로 보내기</HomeText>
+              <HomeText style={{ color: !draft.trim() || preferences.busy ? '#66786D' : '#006954' }}>글로 보내기</HomeText>
             </Pressable>
           </View>
         </View>

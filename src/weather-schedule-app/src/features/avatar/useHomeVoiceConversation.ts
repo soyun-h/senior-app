@@ -4,27 +4,32 @@ import { newId } from '../account/client';
 import { demoReply } from './characterBrain';
 import type { CharacterDef } from './characterTypes';
 import type { SpeechPosition } from './speechScroll';
-import { canRecognizeKorean, recognizeKorean, speakKorean } from './voiceIO';
+import { recognizeKorean, speakKorean } from './voiceIO';
+import { android } from '../android/bridge';
+import { listenForTurns, runHomeVoice, waitForVoiceRestart } from './homeVoiceLoop';
 
-type VoicePhase = 'starting' | 'listening' | 'processing' | 'speaking' | 'stopping';
+type VoicePhase = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';
 
-export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio: () => void) {
+export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio: () => void, automatic: boolean, foreground: boolean, onInput: () => void) {
   const account = useAccount();
   const conversations = account?.conversations;
-  const [phase, setPhase] = useState<VoicePhase>();
+  const [phase, setPhase] = useState<VoicePhase>('idle');
   const [utterance, setUtterance] = useState<string>();
   const [text, setText] = useState<string>();
   const [answerRevision, setAnswerRevision] = useState(0);
   const [speech, setSpeech] = useState<SpeechPosition>();
   const [recordError, setRecordError] = useState(false);
-  const job = useRef<AbortController | null>(null);
+  const [error, setError] = useState<string>();
+  const callbacks = useRef({ stopHomeAudio, onInput, answer });
+  callbacks.current = { stopHomeAudio, onInput, answer };
+  const typed = useRef<AbortController | null>(null);
   const session = useRef<ReturnType<NonNullable<typeof conversations>['open']> | undefined>(undefined);
   const writes = useRef(Promise.resolve());
 
   useEffect(() => {
     return () => {
-      job.current?.abort();
-      job.current = null;
+      typed.current?.abort();
+      typed.current = null;
       const current = session.current;
       session.current = undefined;
       if (current && conversations) {
@@ -61,54 +66,86 @@ export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio:
     }
   }
 
-  function run(task: (signal: AbortSignal) => Promise<void>) {
-    if (job.current) return;
-    stopHomeAudio();
-    const controller = new AbortController();
-    job.current = controller;
-    setPhase('starting');
-    setUtterance(undefined);
+  useEffect(() => {
+    if (foreground) return;
+    typed.current?.abort();
+    typed.current = null;
+    setPhase('idle');
     setSpeech(undefined);
-    setRecordError(false);
-    void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) return task(controller.signal);
-    }).catch(error => {
-      if (!controller.signal.aborted) {
-        const message = error instanceof Error ? error.message : '음성 인식을 다시 시도해 주세요.';
-        setText(`${message}\n마이크 버튼을 길게 누르면 글로 입력할 수 있어요.`);
-      }
-    }).finally(() => {
-      if (job.current !== controller) return;
-      job.current = null;
-      setPhase(undefined);
-      setSpeech(undefined);
-    });
-  }
+  }, [foreground]);
 
-  function start() {
-    if (!canRecognizeKorean()) return false;
-    run(async signal => {
-      const heard = await recognizeKorean(signal, (next, partial) => {
-        if (next !== 'partial') setPhase(next);
-        else if (partial) setText(partial);
-      });
+  useEffect(() => {
+    if (!automatic || !foreground || !android) return;
+    const bridge = android;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void runHomeVoice(async () => {
       if (signal.aborted) return;
-      if (heard) await answer(heard.slice(0, 4096), signal);
-      else setText('인식된 말이 없어요. 다시 말하거나 글로 입력해 주세요.');
+      setError(undefined);
+      if (!(await bridge.homeMicrophoneStatus()).granted) {
+        throw new Error('설정의 말벗에서 마이크 권한을 확인해 주세요.');
+      }
+      if (signal.aborted) return;
+      callbacks.current.stopHomeAudio();
+      await listenForTurns(signal, async () => {
+        if (signal.aborted) return;
+        return recognizeKorean(signal, (next, partial) => {
+          if (next === 'partial') {
+            if (partial) {
+              callbacks.current.onInput();
+              setUtterance(undefined);
+              setText(partial);
+            }
+          } else setPhase(next);
+        });
+      }, async heard => {
+        callbacks.current.onInput();
+        setPhase('processing');
+        setRecordError(false);
+        await callbacks.current.answer(heard.slice(0, 4096), signal);
+        if (!signal.aborted) {
+          setSpeech(undefined);
+          setPhase('idle');
+        }
+      }, async ms => {
+        setPhase('idle');
+        await waitForVoiceRestart(ms, signal);
+      });
+    }).catch(reason => {
+      if (!signal.aborted) {
+        setSpeech(undefined);
+        setPhase('error');
+        setError(`${reason instanceof Error ? reason.message : typeof reason?.message === 'string' ? reason.message : '음성 대화를 시작하지 못했어요.'} 설정의 말벗에서 다시 시작하거나 글로 입력할 수 있어요.`);
+      }
     });
-    return true;
-  }
+    return () => {
+      controller.abort();
+      setPhase('idle');
+      setSpeech(undefined);
+      setError(undefined);
+    };
+  }, [automatic, character.id, conversations, foreground]);
 
   return {
-    phase, text, utterance, speech, answerRevision, recordError, start,
-    stop: () => {
-      job.current?.abort();
-      setPhase(phase => phase ? 'stopping' : undefined);
-      setSpeech(undefined);
-    },
+    phase, text, utterance, speech, answerRevision, recordError, error,
     submit: (input: string) => {
       const utterance = input.trim();
-      if (utterance) run(signal => answer(utterance, signal));
+      if (!utterance || typed.current || !foreground) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      typed.current = controller;
+      callbacks.current.stopHomeAudio();
+      void runHomeVoice(async () => {
+        if (signal.aborted) return;
+        setPhase('processing');
+        setRecordError(false);
+        await callbacks.current.answer(utterance, signal);
+      }).finally(() => {
+        if (typed.current !== controller) return;
+        typed.current = null;
+        setPhase('idle');
+        setSpeech(undefined);
+      }).catch(() => {});
     },
   };
 }

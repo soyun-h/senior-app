@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { GlassSurface } from './GlassSurface';
 import { HomeText } from './HomeText';
 import { weatherMessage } from '../../features/weather/presentation';
@@ -15,19 +14,16 @@ type Props = {
   utterance?: string;
   speech?: SpeechPosition;
   listening: boolean;
-  busy: boolean;
   answerRevision: number;
-  onMicrophone: () => void;
-  onType: () => void;
 };
 
 export function WeatherMessage({ weather, notice, displayScale = 1, dialogue, utterance, speech, listening,
-  busy, answerRevision, onMicrophone, onType }: Props) {
+  answerRevision }: Props) {
   const weatherText = weather ? notice ? `관측 기온 ${weather.temperatureCelsius}°C · 갱신 지연\n${notice}`
     : weatherMessage(weather) : `${notice ?? '날씨를 확인할 수 없습니다.'}\n현재 날씨를 확인할 수 없어요.`;
   const prefix = utterance ? `나 · ${utterance}\n` : '';
   const message = prefix + (dialogue ?? weatherText);
-  const touchSize = Math.max(48, 44 / displayScale);
+  const reservedRight = Math.max(48, 44 / displayScale);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const manual = useRef(false);
   const offset = useRef(0);
@@ -75,7 +71,7 @@ export function WeatherMessage({ weather, notice, displayScale = 1, dialogue, ut
     }
   }, [contentHeight, dialogue, lines, prefix.length, speech, viewport]);
 
-  return <View testID="home-dialogue-bubble" style={[styles.panel, { bottom: 90 + 2 / displayScale, paddingRight: touchSize + 6 }]}>
+  return <View testID="home-dialogue-bubble" style={[styles.panel, { bottom: 90 + 2 / displayScale, paddingRight: reservedRight + 6 }]}>
     <GlassSurface strong/>
     {listening && <HomeText accessibilityLiveRegion="polite" style={styles.listening}>듣고 있어요…</HomeText>}
     <ScrollView ref={scroller} style={styles.scroller} contentContainerStyle={styles.content}
@@ -87,21 +83,6 @@ export function WeatherMessage({ weather, notice, displayScale = 1, dialogue, ut
       <HomeText accessibilityLiveRegion={listening ? 'none' : 'polite'} style={[styles.text, dialogue === undefined && styles.weatherText]}
         onTextLayout={event => setLines(layoutSpeechLines(message, event.nativeEvent.lines))}>{message}</HomeText>
     </ScrollView>
-    <Pressable accessibilityRole="button" accessibilityLabel={busy ? '음성 대화 중지' : '음성 대화 시작'}
-      accessibilityHint={busy ? undefined : '길게 누르면 글로 입력할 수 있어요.'}
-      accessibilityActions={[{ name: 'type', label: '글로 입력' }]}
-      onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'type') onType(); }}
-      onPress={onMicrophone} onLongPress={onType} style={[styles.micTarget, { width: touchSize, height: touchSize }]}>
-      <View style={styles.micCircle}>
-        <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="#006954" strokeWidth={1.8}
-          strokeLinecap="round" strokeLinejoin="round">
-          {busy ? <Rect x={6} y={6} width={12} height={12} rx={2}/> : <>
-            <Rect x={9} y={3} width={6} height={12} rx={3}/>
-            <Path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/>
-          </>}
-        </Svg>
-      </View>
-    </Pressable>
   </View>;
 }
 const styles = StyleSheet.create({
@@ -112,6 +93,4 @@ const styles = StyleSheet.create({
   text: { textAlign: 'center', fontSize: 17, lineHeight: 26, fontWeight: '500' },
   weatherText: { lineHeight: 25 },
   listening: { position: 'absolute', bottom: '100%', marginBottom: 4, alignSelf: 'center', fontSize: 12, fontWeight: '600', color: '#006954' },
-  micTarget: { position: 'absolute', bottom: 3, right: 4, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  micCircle: { width: 33, height: 33, borderRadius: 17, backgroundColor: '#FFFFFFD9', alignItems: 'center', justifyContent: 'center' },
 });

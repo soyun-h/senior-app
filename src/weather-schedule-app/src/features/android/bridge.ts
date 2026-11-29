@@ -36,6 +36,8 @@ export type AndroidBridge = {
   share(options: AccountScope & { id: string; body: string }): Promise<void>;
   recognize(): Promise<{ text?: string }>;
   voicePlaybackAllowed(): Promise<{ allowed: boolean }>;
+  homeMicrophoneStatus(): Promise<{ granted: boolean }>;
+  requestHomeMicrophone(): Promise<{ granted: boolean }>;
   recognizeOnHome(options: { key: string }): Promise<{ text?: string }>;
   stopHomeRecognition(options: { key: string }): Promise<void>;
   speak(options: { text: string; key?: string }): Promise<void>;
@@ -55,8 +57,9 @@ export type AndroidBridge = {
 export function createAndroidBridge(platform: string, available: () => boolean,
   register: () => AndroidBridge, delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {
   if (platform !== 'android') return null;
-  let allit: AndroidBridge | undefined;
-  let connecting: Promise<AndroidBridge> | undefined;
+  // Capacitor's proxy synthesizes a `then` method. A Promise must only resolve the wrapper.
+  let allit: { bridge: AndroidBridge } | undefined;
+  let connecting: Promise<{ bridge: AndroidBridge }> | undefined;
   type Payload = AllitEvents[AllitEvent];
   type Subscriber = (data?: Payload) => void;
   const listeners = new Map<AllitEvent, {
@@ -72,7 +75,7 @@ export function createAndroidBridge(platform: string, available: () => boolean,
         console.warn('[AllitBridge] PLUGIN_UNAVAILABLE');
         throw new Error('Android 네이티브 연결을 열지 못했어요. (PLUGIN_UNAVAILABLE)');
       }
-      return allit = register();
+      return allit = { bridge: register() };
     })().finally(() => { connecting = undefined; });
   }
 
@@ -100,7 +103,7 @@ export function createAndroidBridge(platform: string, available: () => boolean,
         try {
           while (entry.callbacks.size) {
             try {
-              const bridge = await connect();
+              const { bridge } = await connect();
               if (!entry.callbacks.size) return;
               // The native listener is shared for the WebView lifetime. Screen cleanup removes JS callbacks.
               await bridge.addListener(event, emit);
@@ -123,7 +126,7 @@ export function createAndroidBridge(platform: string, available: () => boolean,
     get(target, property: keyof AndroidBridge) {
       if (property === 'addListener') return target.addListener;
       return async (...args: unknown[]) => {
-        const bridge = await connect();
+        const { bridge } = await connect();
         return Reflect.apply(bridge[property], bridge, args);
       };
     },

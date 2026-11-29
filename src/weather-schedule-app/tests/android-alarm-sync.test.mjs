@@ -164,3 +164,17 @@ test('disabled, completed and elapsed occurrences do not report reservation fail
   const recurring = { ...schedule, recurrence: { mode: 'weekly', startDate: date, weekdays: [7] }, completedDates: [date] };
   assert.equal(reservationOutcome(recurring, result({ date: nextDay, due: due + 7 * 86_400_000 }), now), 'scheduled');
 });
+
+test('native Capacitor proxies are never passed to Promise resolution as thenables', async () => {
+  const context = { exports: {}, require: () => ({ Capacitor: { getPlatform: () => 'web' } }) };
+  vm.runInNewContext(bridgeJs, context);
+  const native = new Proxy({ status: async () => 'ready' }, {
+    get(target, prop) {
+      assert.notEqual(prop, 'then');
+      return Reflect.get(target, prop);
+    },
+  });
+  const api = context.exports.createAndroidBridge('android', () => true, () => native);
+  assert.equal(await api.status(), 'ready');
+  assert.equal(await api.status(), 'ready');
+});

@@ -17,13 +17,13 @@ test('home keeps the shared weather message and bottom navigation', () => {
   assert.match(message, /bottom: 90 \+ 2 \/ displayScale/);
 });
 
-test('home uses one fixed-height bubble with controls outside the text scroll region', () => {
+test('home uses one fixed-height bubble with its original text area and no microphone control', () => {
   const home = read('src/screens/HomeScreen.tsx');
   assert.doesNotMatch(home, /<CharacterDialogue/);
   const message = read('src/components/home/WeatherMessage.tsx');
   assert.match(message, /left: 28, right: 28, height: 85/);
   assert.match(message, /paddingRight: 54/);
-  assert.match(message, /bottom: 3, right: 4, width: 48, height: 48/);
+  assert.doesNotMatch(message, /<Pressable|onMicrophone|onLongPress/);
   assert.match(message, /onScrollBeginDrag=\{\(\) => \{ manual.current = true/);
   assert.match(message, /듣고 있어요…/);
 });
