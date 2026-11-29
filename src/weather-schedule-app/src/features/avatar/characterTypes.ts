@@ -2,8 +2,10 @@
 export type CharacterId = 'char1' | 'char2' | 'char3' | 'char4' | 'char5';
 export type CallState = 'CALL_INCOMING' | 'GREETING' | 'LISTENING' | 'TALKING' | 'AUTH_SUCCESS' | 'AUTH_FAIL';
 export type CharacterAction = 'none' | 'nod' | 'laugh' | 'shy' | 'worry' | 'cheer' | 'encourage';
-export type Pose = 'profile' | 'idle' | 'wave' | 'ok' | 'encourage';
+export type Pose = 'profile' | 'idle' | 'wave' | 'ok' | 'encourage' | 'birthday';
 export type HomeDialogueSituation = 'greeting' | 'night' | 'schedulePending' | 'scheduleComplete' | 'rain' | 'snow' | 'thunder';
+/** 홈 화면 상황. birthday는 녹음 대사가 없는 특별 화면이라 HomeDialogueSituation과 따로 둔다. */
+export type HomeSituation = HomeDialogueSituation | 'birthday';
 export type Honorific = '할머니' | '할아버지';
 
 export interface CharacterDef {

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectWeatherMode } from '../../shared/mode';
 import { WeatherBackground } from '../components/home/WeatherBackground';
 import { DialogueAvatar } from '../components/home/DialogueAvatar';
+import { AvatarView } from '../components/home/AvatarView';
 import { CharacterDialogue } from '../components/home/CharacterDialogue';
 import type { CharacterId } from '../features/avatar/characterTypes';
 import { useHomeDialogue } from '../features/avatar/useHomeDialogue';
@@ -25,9 +26,11 @@ interface HomeScreenProps {
   onNavigate?: (tab: BottomTabId) => void;
   onSettings?: () => void;
   onVoice?: () => void;
+  /** 어르신 생일('YYYY-MM-DD' 또는 'MM-DD'). 이날 홈을 열면 생일 축하 화면이 나온다. */
+  birthday?: string | null;
 }
 
-export function HomeScreen({ characterId, onNavigate, onSettings, onVoice }: HomeScreenProps) {
+export function HomeScreen({ characterId, onNavigate, onSettings, onVoice, birthday }: HomeScreenProps) {
   const blurTarget = useRef<ComponentRef<typeof View>>(null);
   const { items, loading, loadError } = useSchedules();
   const today = useToday();
@@ -39,7 +42,7 @@ export function HomeScreen({ characterId, onNavigate, onSettings, onVoice }: Hom
   const openSchedules = () => onNavigate?.('schedule');
   const demo = selectWeatherMode(__DEV__, process.env.EXPO_PUBLIC_WEATHER_MODE) === 'demo';
   const { weather, notice, credit } = useWeather();
-  const { character, situation, text, pose } = useHomeDialogue(characterId, { schedules: allToday, condition: notice ? undefined : weather?.condition }, demo);
+  const { character, situation, text, pose } = useHomeDialogue(characterId, { schedules: allToday, condition: notice ? undefined : weather?.condition, birthday }, demo);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const availableHeight = height - insets.top - insets.bottom;
@@ -50,7 +53,10 @@ export function HomeScreen({ characterId, onNavigate, onSettings, onVoice }: Hom
       <View style={{ width: 360, height: canvasHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
         <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}>
           <WeatherBackground condition={weather?.condition ?? 'unknown'}/>
-          <DialogueAvatar key={`${character.id}:${situation}`} character={character} situation={situation} pose={pose}/>
+          {situation === 'birthday'
+            // 생일 대사는 녹음이 없어 케이크 든 모습을 하루 종일 그대로 보여 준다.
+            ? <AvatarView key={`${character.id}:birthday`} character={character} pose={pose} phase="waiting"/>
+            : <DialogueAvatar key={`${character.id}:${situation}`} character={character} situation={situation} pose={pose}/>}
         </BlurTargetView>
         <View style={styles.settings}><HomeButton icon="settings" label="설정" onPress={onSettings}/></View>
         <View style={styles.scheduleSection}>

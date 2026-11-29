@@ -1,11 +1,14 @@
 import type { WeatherCondition } from '../weather/types.ts';
-import type { CharacterId, HomeDialogueSituation, Pose } from './characterTypes.ts';
+import type { CharacterId, HomeDialogueSituation, HomeSituation, Pose } from './characterTypes.ts';
 import { homeDialogueLines } from './homeDialogueLines.ts';
+import { birthdayLines, isBirthday } from './birthdayGreeting.ts';
 
 export interface HomeDialogueContext {
   now: Date;
   schedules: readonly { time: string; completed: boolean }[];
   condition?: WeatherCondition;
+  /** 어르신 생일. 'YYYY-MM-DD' 또는 'MM-DD'. 없으면 생일 화면을 보여 주지 않는다. */
+  birthday?: string | null;
 }
 
 /**
@@ -51,7 +54,17 @@ function selectSituation({ now, schedules, condition }: HomeDialogueContext): Ho
   return hasDueSchedule ? 'schedulePending' : 'greeting';
 }
 
-export function homeDialogue(characterId: CharacterId, context: HomeDialogueContext) {
+export interface HomeDialogue {
+  situation: HomeSituation;
+  text: string;
+  pose: Pose;
+}
+
+/** 생일이면 날씨·시간·일정보다 먼저 생일 화면을 보여 준다. */
+export function homeDialogue(characterId: CharacterId, context: HomeDialogueContext): HomeDialogue {
+  if (isBirthday(context.birthday, context.now)) {
+    return { situation: 'birthday', text: birthdayLines[characterId], pose: 'birthday' };
+  }
   return dialogueFor(characterId, selectSituation(context));
 }
 
