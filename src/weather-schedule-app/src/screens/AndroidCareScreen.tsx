@@ -35,8 +35,8 @@ function Field({ title, value, onChange, phone = false, maxLength }: { title: st
 }
 function Panel({ children }: { children: ReactNode }) { return <View style={styles.panel}>{children}</View>; }
 
-export function AndroidCareScreen({ page, status, onStatus, navigate, back, open, schedule, date, onComplete, onEdit, onDone, fromAlarm }: {
-  page: CarePage; status?: NativeStatus; onStatus: (status: NativeStatus) => void;
+export function AndroidCareScreen({ page, status, characterId, onStatus, navigate, back, open, schedule, date, onComplete, onEdit, onDone, fromAlarm }: {
+  page: CarePage; status?: NativeStatus; characterId?: CharacterId; onStatus: (status: NativeStatus) => void;
   navigate: (tab: BottomTabId) => void; back: () => void; open: (screen: CarePage) => void;
   schedule?: Schedule; date?: string; onComplete: () => Promise<void>; onEdit: (schedule: Schedule) => void;
   onDone: () => Promise<void>; fromAlarm: boolean;
@@ -46,7 +46,7 @@ export function AndroidCareScreen({ page, status, onStatus, navigate, back, open
   const accountId = account?.id;
   const accountCare = account?.care;
   const conversations = account?.conversations;
-  const character = account?.profile.character ?? 'char1';
+  const character = account?.profile.character ?? characterId ?? 'char1';
   const [records, setRecords] = useState(emptyRecords);
   const [guardiansKnown, setGuardiansKnown] = useState(false);
   const [primary, setPrimary] = useState<string | null>(null);

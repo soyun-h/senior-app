@@ -1,16 +1,17 @@
 import { useCallback, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { android } from '../android/bridge';
-import { clearPrimaryGuardian, loadRecords as readLegacyCare } from '../android/careStorage';
+import { clearPrimaryGuardian, loadRecords as readLegacyCare, savePrimaryGuardian } from '../android/careStorage';
 import type { CharacterId } from '../avatar/characterTypes';
 import { authStorage, browserStore, cloudOrigin, cloudRequested, readableCloudError, releaseBuild, supabase } from './client';
 import { cancelSocialLogin, finishSocialLogin, hasPendingSocialLogin, singleProvider, startSocialLogin } from './oauth';
 import type { SocialProvider } from './oauthCallback';
-import { CloudSchedules, loadLegacySchedules } from './cloudSchedules';
+import { CloudSchedules, deterministicId, loadLegacySchedules } from './cloudSchedules';
 import { CloudCare } from './cloudCare';
 import { Conversations } from './conversations';
 import { hasLegacyData, legacyProofs, type LegacyData } from './legacyData';
+import { FirstRun, PostLoginGate, SocialStartScreen } from './오느론 시작';
 
 type Profile = { displayName: string; preferredTitle: string; character: CharacterId; speak: boolean };
 const initialProfile: Profile = { displayName: '', preferredTitle: '', character: 'char1', speak: true };
@@ -51,7 +52,7 @@ export function privacyLink() {
   if (typeof window !== 'undefined') window.location.assign(new URL('privacy.html', window.location.href).href);
 }
 
-export function AccountGate({ children }: { children: ReactNode }) {
+export function AccountGate({ children, onBack }: { children: ReactNode; onBack(): void }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(!supabase);
   const [scope, setScope] = useState<string>();
@@ -150,7 +151,12 @@ export function AccountGate({ children }: { children: ReactNode }) {
     {scopeFailed ? <><Text accessibilityRole="alert" style={styles.text}>{notice}</Text>
       <AccountButton title="다시 시도" onPress={() => setRetryScope(value => value + 1)}/></> : <ActivityIndicator accessibilityLabel="로그인 상태 확인 중"/>}
   </Frame>;
-  if (session && id) return <SignedIn key={id} session={session} onSignOut={afterSignOut}>{children}</SignedIn>;
+  if (session && id) {
+    const signedIn = <SignedIn key={id} session={session} onSignOut={afterSignOut}>{children}</SignedIn>;
+    return externalDelete ? signedIn : <PostLoginGate key={id}>{signedIn}</PostLoginGate>;
+  }
+  if (!externalDelete && !session) return <SocialStartScreen busy={busy} waiting={waiting} notice={notice}
+    login={provider => void login(provider)} onBack={onBack} cancel={() => void cancel()} privacy={privacyLink}/>;
   return <Frame title={externalDelete ? '계정 및 데이터 삭제' : '올잇 시작하기'}>
     {externalDelete && <Text style={styles.text}>가입할 때 사용한 계정으로 로그인하여 삭제를 신청하세요.</Text>}
     {session && !id ? <>
@@ -175,7 +181,8 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   const conversations = useMemo(() => new Conversations(client, id), [client, id]);
   const profileKey = `profile:${id}`;
   const [profile, setProfile] = useState(initialProfile);
-  const [needsProfile, setNeedsProfile] = useState(false);
+  const [profileStatus, setProfileStatus] = useState<'loading' | 'setup' | 'complete' | 'error'>('loading');
+  const [profileRetry, setProfileRetry] = useState(0);
   const [legacyData, setLegacyData] = useState<LegacyData>();
   const [showLegacy, setShowLegacy] = useState(false);
   const [showLegacyResult, setShowLegacyResult] = useState(false);
@@ -203,7 +210,8 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     let live = true;
     const syncProfile = async () => {
       const cached = await browserStore.getItem(profileKey).catch(() => null);
-      if (cached && live) setProfile(JSON.parse(cached));
+      const record = cached ? JSON.parse(cached) as Profile & { onboardingComplete?: boolean } : null;
+      if (record && live) setProfile(record);
       const seed = typeof session.user.user_metadata.full_name === 'string' ? session.user.user_metadata.full_name
         : typeof session.user.user_metadata.name === 'string' ? session.user.user_metadata.name : '';
       await Promise.all([
@@ -214,21 +222,25 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
         client.from('profiles').select('display_name,preferred_title,selected_character_id,onboarding_completed_at').eq('user_id', id).maybeSingle(),
         client.from('user_settings').select('speak_replies').eq('user_id', id).maybeSingle(),
       ]);
-      if (p.data && live) {
-        const value = { displayName: p.data.display_name, preferredTitle: p.data.preferred_title,
-          character: p.data.selected_character_id as CharacterId, speak: s.data?.speak_replies ?? true };
-        setProfile(value);
-        setNeedsProfile(!p.data.onboarding_completed_at);
-        await browserStore.setItem(profileKey, JSON.stringify(value));
+      if (!live) return;
+      if (!p.data) {
+        setProfileStatus(record?.onboardingComplete || (record && record.onboardingComplete === undefined && navigator.onLine === false) ? 'complete' : 'error');
+        return;
       }
+      const value = { displayName: p.data.display_name, preferredTitle: p.data.preferred_title,
+        character: p.data.selected_character_id as CharacterId, speak: s.data?.speak_replies ?? record?.speak ?? true };
+      const onboardingComplete = !!p.data.onboarding_completed_at;
+      setProfile(value);
+      setProfileStatus(onboardingComplete ? 'complete' : 'setup');
+      await browserStore.setItem(profileKey, JSON.stringify({ ...value, onboardingComplete })).catch(() => {});
     };
-    void syncProfile().catch(() => {});
+    void syncProfile().catch(() => { if (live) setProfileStatus('error'); });
     const resume = () => { void retry().catch(() => {}); };
     resume();
     window.addEventListener('online', resume);
     const native = android?.addListener('changed', resume);
     return () => { live = false; window.removeEventListener('online', resume); void native?.then(listener => listener.remove()); };
-  }, [client, id, profileKey, retry]);
+  }, [client, id, profileKey, profileRetry, retry]);
 
   useEffect(() => {
     if (externalDelete || releaseBuild) return;
@@ -270,8 +282,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
       selected_character: value.character, speak: value.speak });
     if (result.error) throw new Error('설정을 저장하지 못했어요. 다시 저장해 주세요.');
     setProfile(value);
-    setNeedsProfile(false);
-    await browserStore.setItem(profileKey, JSON.stringify(value));
+    await browserStore.setItem(profileKey, JSON.stringify({ ...value, onboardingComplete: true })).catch(() => {});
   }
 
   async function dismissLegacy() {
@@ -310,14 +321,28 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     <AccountButton title="로그아웃" disabled={busy} onPress={() => void signOut().catch(error => setNotice(error.message))}/>
     {!!notice && <Text accessibilityRole="alert" style={styles.text}>{notice}</Text>}
   </Frame>;
+  if (profileStatus === 'loading') return <Frame title="올잇">
+    <ActivityIndicator accessibilityLabel="회원 정보 확인 중"/>
+  </Frame>;
+  if (profileStatus === 'error') return <Frame title="올잇">
+    <Text accessibilityRole="alert" style={styles.text}>회원 정보를 확인하지 못했어요. 연결을 확인해 주세요.</Text>
+    <AccountButton title="다시 시도" onPress={() => { setProfileStatus('loading'); setProfileRetry(value => value + 1); }}/>
+    <AccountButton title="로그아웃" onPress={() => void signOut().catch(error => setNotice(error.message))}/>
+    {!!notice && <Text accessibilityRole="alert" style={styles.text}>{notice}</Text>}
+  </Frame>;
+  if (profileStatus === 'setup') return <FirstRun onBack={signOut} saveFamily={async ({ name, phone }) => {
+    const existing = await client.from('guardians').select('id').eq('user_id', id).eq('phone_number', phone).maybeSingle();
+    if (existing.error) throw new Error('연락처를 확인하지 못했어요. 다시 시도해 주세요.');
+    const contactId = existing.data?.id ?? await deterministicId(id, `onboarding-guardian:${phone}`);
+    await care.saveGuardian({ id: contactId, name, phone }, !!existing.data);
+    await savePrimaryGuardian(contactId, id, cloudOrigin);
+  }} saveCharacter={character => saveProfile({ ...profile, character })}
+    onDone={() => setProfileStatus('complete')}/>;
+
   return <AccountContext.Provider value={{ id, profile, schedules, care, conversations, pending, saveProfile, retry, scheduleRevision,
     hasLegacy: !!legacyData, legacy, signOut, remove }}>
     {children}
-    {needsProfile && <ProfileSetup profile={profile} save={saveProfile} skip={() => {
-      setNeedsProfile(false);
-      void saveProfile(profile).catch(() => {});
-    }}/>}
-    {!needsProfile && (showLegacy || showLegacyResult) && <Modal animationType="fade" onRequestClose={() => { if (!busy) void dismissLegacy().catch(() => {}); }}>
+    {(showLegacy || showLegacyResult) && <Modal animationType="fade" onRequestClose={() => { if (!busy) void dismissLegacy().catch(() => {}); }}>
       <Frame title="이 기기의 자료 복사">
         {showLegacy && <>
           <Text style={styles.text}>이 기기의 본인 일정 {legacyData?.schedules.length}건, 보호자 {legacyData?.guardians.length}명, 인증 사진 {legacyData?.proofs.length}장을 현재 계정으로 복사할까요? 기기 원본은 보존돼요.</Text>
@@ -335,28 +360,6 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   </AccountContext.Provider>;
 }
 
-function ProfileSetup({ profile, save, skip }: { profile: Profile; save(value: Profile): Promise<void>; skip(): void }) {
-  const [name, setName] = useState(profile.displayName);
-  const [title, setTitle] = useState(profile.preferredTitle);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  function submit(value: Profile) {
-    setBusy(true); setNotice('');
-    void save(value).catch(() => setNotice('설정을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')).finally(() => setBusy(false));
-  }
-  return <Modal animationType="fade" onRequestClose={() => { if (!busy) skip(); }}>
-    <Frame title="회원 정보">
-      <TextInput accessibilityLabel="이름" placeholder="성함을 입력하세요" style={styles.input}
-        value={name} onChangeText={setName} maxLength={80}/>
-      <TextInput accessibilityLabel="부를 이름" placeholder="편하게 불러 드릴 이름" style={styles.input}
-        value={title} onChangeText={setTitle} maxLength={50}/>
-      <AccountButton title="저장하고 시작하기" disabled={busy} onPress={() => submit({ ...profile, displayName: name, preferredTitle: title })}/>
-      <AccountButton title="지금은 건너뛰기" disabled={busy} onPress={skip}/>
-      {!!notice && <Text accessibilityRole="alert" style={styles.text}>{notice}</Text>}
-    </Frame>
-  </Modal>;
-}
-
 const styles = StyleSheet.create({
   frame: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#F2F9F1' },
   card: { width: '100%', maxWidth: 460, padding: 22, gap: 16, backgroundColor: '#FFFFFF', borderRadius: 16 },
@@ -371,5 +374,4 @@ const styles = StyleSheet.create({
   kakaoImage: { width: '100%', maxWidth: 268, height: 52 },
   socialPressed: { opacity: 0.82 },
   link: { fontSize: 16, color: '#006954', textDecorationLine: 'underline', paddingVertical: 10 },
-  input: { borderWidth: 1, borderColor: '#A4C6B3', borderRadius: 10, minHeight: 49, fontSize: 17, padding: 12, color: '#003C40' },
 });

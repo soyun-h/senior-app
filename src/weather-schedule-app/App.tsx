@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler } from 'react-native';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { HomeScreen } from './src/screens/HomeScreen';
 import { ScheduleListScreen } from './src/screens/ScheduleListScreen';
 import { ScheduleAddScreen } from './src/screens/ScheduleAddScreen';
 import { CalendarScreen } from './src/screens/CalendarScreen';
@@ -12,9 +12,14 @@ import { android, type AlarmAction, type NativeStatus } from './src/features/and
 import { dateKeyAt, onDate, type Schedule } from './src/features/schedules/model';
 import type { BottomTabId } from './src/navigation/bottomTabs';
 import { AccountGate, useAccount } from './src/features/account/Account';
+import { BrandScreen, FirstRun, OnboardingComplete, PostLoginGate, SocialStartScreen } from './src/features/account/오느론 시작';
+import { cloudRequested } from './src/features/account/client';
+import { loadRecords, savePrimaryGuardian, updateRecords } from './src/features/android/careStorage';
+import type { CharacterId } from './src/features/avatar/characterTypes';
+
 type Screen = BottomTabId | 'schedule-add' | CarePage;
 
-function Allit() {
+function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
   const account = useAccount();
   const accountId = account?.id;
   const { items, loading, loadError, repository, accept } = useSchedules();
@@ -24,7 +29,6 @@ function Allit() {
   const [existing, setExisting] = useState<Schedule>();
   const [calendarDate, setCalendarDate] = useState(dateKeyAt);
   const [editReturn, setEditReturn] = useState<'schedule' | 'calendar'>('schedule');
-  const [voiceReturn, setVoiceReturn] = useState<'home' | 'settings'>('settings');
   const [target, setTarget] = useState<{ schedule?: Schedule; date: string; action?: AlarmAction }>();
   const [status, setStatus] = useState<NativeStatus>();
   const [alarmError, setAlarmError] = useState('');
@@ -93,9 +97,9 @@ function Allit() {
 
   const back = useCallback(() => {
     if (saving || screen === 'proof' && activePhoto.current) return;
-    setScreen(screen === 'schedule-add' ? editReturn : screen === 'upcoming' ? 'schedule' : screen === 'voice' ? voiceReturn
-      : screen === 'guardians' || screen === 'records' || screen === 'account' ? 'settings' : 'home');
-  }, [editReturn, saving, screen, voiceReturn]);
+    setScreen(screen === 'schedule-add' ? editReturn : screen === 'upcoming' ? 'schedule'
+      : screen === 'voice' || screen === 'guardians' || screen === 'records' || screen === 'account' ? 'settings' : 'home');
+  }, [editReturn, saving, screen]);
   function navigate(tab: BottomTabId) { if (!saving) setScreen(tab); }
   useEffect(()=>{
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -110,7 +114,6 @@ function Allit() {
     setScreen('schedule-add');
   }
   function open(page: CarePage) {
-    if (page === 'voice') setVoiceReturn(screen === 'home' ? 'home' : 'settings');
     setTarget(undefined);
     setScreen(page);
   }
@@ -119,15 +122,14 @@ function Allit() {
     ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android ? '정각 알람은 설치형 안드로이드 앱에서 울려요.' : undefined);
 
   switch (screen) {
-    case 'home': return <HomeScreen characterId={account?.profile.character} onNavigate={navigate}
-      onSettings={() => open('settings')} onVoice={() => open('voice')}/>;
+    case 'home': return <OnboardingComplete/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
     case 'calendar': return <CalendarScreen date={calendarDate} onSelect={setCalendarDate} onAdd={() => edit()} onEdit={edit} onNavigate={navigate}/>;
     case 'schedule-add': return <ScheduleAddScreen key={existing?.id ?? 'new'} existing={existing} onSavingChange={setSaving} onBack={back}
       activeTab={editReturn} initialDate={editReturn === 'calendar' ? calendarDate : undefined}
       onSaved={async saved => { await sync(saved); setRegistrationNotice(!existing && editReturn === 'schedule'); setScreen(editReturn); }} onNavigate={navigate}/>;
-    default: return <AndroidCareScreen key={screen + (target?.action?.key ?? '')} page={screen} status={status}
+    default: return <AndroidCareScreen key={screen + (target?.action?.key ?? '')} page={screen} status={status} characterId={demoCharacter}
       onStatus={setStatus} navigate={navigate} open={open} back={back} onEdit={edit} schedule={target?.schedule} date={target?.date}
       fromAlarm={target?.action?.action === 'photo'} onComplete={async () => {
         if (target?.schedule && target.date) accept(await repository.complete(target.schedule.id, target.date, Date.now(), 'photo'));
@@ -140,10 +142,47 @@ function Allit() {
 }
 
 export default function App() {
-  return <SafeAreaProvider><StatusBar hidden/><AccountGate><AccountApp/></AccountGate></SafeAreaProvider>;
+  const [showIntro, setShowIntro] = useState(() => {
+    if (typeof window === 'undefined' || !window.location) return true;
+    const url = new URL(window.location.href);
+    return !url.pathname.endsWith('/delete-account.html') && !url.searchParams.has('code') &&
+      !url.searchParams.has('error') && !url.hash.includes('access_token');
+  });
+  const finishIntro = useCallback(() => setShowIntro(false), []);
+  const restartIntro = useCallback(() => setShowIntro(true), []);
+  return <SafeAreaProvider><StatusBar hidden/>
+    <View style={styles.app} pointerEvents={showIntro ? 'none' : 'auto'} aria-hidden={showIntro}
+      accessibilityElementsHidden={showIntro} importantForAccessibility={showIntro ? 'no-hide-descendants' : 'auto'}>
+      <AccountGate onBack={restartIntro}>
+        {cloudRequested ? <AccountApp/> : <LocalPreview onBack={restartIntro}/>}
+      </AccountGate>
+    </View>
+    {showIntro && <View style={StyleSheet.absoluteFill}><BrandScreen intro onDone={finishIntro}/></View>}
+  </SafeAreaProvider>;
 }
 
-function AccountApp() {
-  const account = useAccount();
-  return <ScheduleProvider key={account?.id ?? 'demo'} remote={account?.schedules} revision={account?.scheduleRevision}><Allit/></ScheduleProvider>;
+const localFriendKey = 'allit:onboarding:friend';
+
+function LocalPreview({ onBack }: { onBack(): void }) {
+  const [character, setCharacter] = useState<CharacterId>();
+  const [setup, setSetup] = useState(false);
+  const [notice, setNotice] = useState('');
+  if (character) return <AccountApp demoCharacter={character}/>;
+  if (setup) return <PostLoginGate><FirstRun onBack={() => setSetup(false)} saveFamily={async ({ name, phone }) => {
+    const { guardians } = await loadRecords();
+    const id = guardians.find(guardian => guardian.phone === phone)?.id ?? `onboarding:${phone}`;
+    await updateRecords(records => ({ ...records, guardians: [...records.guardians.filter(guardian => guardian.id !== id), { id, name, phone }] }));
+    await savePrimaryGuardian(id);
+  }} saveCharacter={id => AsyncStorage.setItem(localFriendKey, id)} onDone={setCharacter}/></PostLoginGate>;
+  return <SocialStartScreen busy={false} onBack={() => { setNotice(''); onBack(); }} notice={notice} demo={() => setSetup(true)}
+    login={() => setNotice('이 미리보기에서는 소셜 로그인이 설정되어 있지 않아요.')}/>;
 }
+
+function AccountApp({ demoCharacter }: { demoCharacter?: CharacterId }) {
+  const account = useAccount();
+  return <ScheduleProvider key={account?.id ?? 'demo'} remote={account?.schedules} revision={account?.scheduleRevision}>
+    <Allit demoCharacter={demoCharacter}/>
+  </ScheduleProvider>;
+}
+
+const styles = StyleSheet.create({ app: { flex: 1 } });
