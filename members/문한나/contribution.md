@@ -63,6 +63,8 @@
 | 앱 홍보 포스터 최종 디자인 마무리 | 최종 포스터 파일(추가 예정) |
 | 앱 로고 최종 디자인 마무리 | 최종 로고 파일(추가 예정) |
 
+통합 PR: [#4 문한나: 개인 회고·기여 기록 + 캐릭터 작업](https://github.com/soyun-h/senior-app/pull/4) (`문한나/design-refinement` → `integration`)
+
 전체 커밋 목록: [문한나/design-refinement 커밋 기록](https://github.com/soyun-h/senior-app/commits/%EB%AC%B8%ED%95%9C%EB%82%98/design-refinement)
 
 ## 최종 결과
