@@ -11,6 +11,8 @@ import { recognizeKorean, speakKorean } from '../features/avatar/voiceIO';
 import { dateKeyAt, formatDate, formatTime, type Schedule } from '../features/schedules/model';
 import type { BottomTabId } from '../navigation/bottomTabs';
 import { privacyLink, useAccount } from '../features/account/Account';
+import { BirthDateInput } from '../features/account/BirthDateInput';
+import { birthDateFields, parseBirthDate } from '../features/account/birthDate';
 import { cloudOrigin, newId } from '../features/account/client';
 import type { Conversations } from '../features/account/conversations';
 import type { CharacterId } from '../features/avatar/characterTypes';
@@ -370,17 +372,37 @@ const characters: CharacterId[] = ['char1', 'char2', 'char3', 'char4', 'char5'];
 function AccountSettings({ setNotice, run, busy }: { setNotice(value: string): void; run(task: () => Promise<void>): Promise<void>; busy: boolean }) {
   const account = useAccount()!;
   const [profile, setProfile] = useState(account.profile);
+  const [birthDate, setBirthDate] = useState(() => birthDateFields(account.profile.birthDate));
+  const [birthDateError, setBirthDateError] = useState('');
   const [confirm, setConfirm] = useState<'import' | 'delete'>();
-  useEffect(() => setProfile(account.profile), [account.profile]);
+  useEffect(() => {
+    setProfile(account.profile);
+    setBirthDate(birthDateFields(account.profile.birthDate));
+    setBirthDateError('');
+  }, [account.profile]);
+
+  function saveProfile() {
+    const result = parseBirthDate(birthDate);
+    setBirthDateError(result.error ?? '');
+    setNotice('');
+    if (result.value === undefined) return;
+    const birthDateValue = result.value;
+    void run(async () => {
+      await account.saveProfile({ ...profile, birthDate: birthDateValue });
+      setNotice('서버에 설정을 저장했어요.');
+    });
+  }
   return <>
     <Panel>
       <Field title="이름" value={profile.displayName} maxLength={80} onChange={displayName => setProfile({ ...profile, displayName })}/>
       <Field title="부를 이름" value={profile.preferredTitle} maxLength={50} onChange={preferredTitle => setProfile({ ...profile, preferredTitle })}/>
+      <BirthDateInput value={birthDate} error={birthDateError} disabled={busy}
+        onChange={value => { setBirthDate(value); setBirthDateError(''); }}/>
       {characters.map(character => <Button key={character} disabled={busy}
         title={`${getCharacter(character).name}${character === profile.character ? ' 선택됨' : ' 선택'}`}
         onPress={() => setProfile({ ...profile, character })}/>)}
       <Button title={`말벗 대답 읽기 ${profile.speak ? '끄기' : '켜기'}`} disabled={busy} onPress={() => setProfile({ ...profile, speak: !profile.speak })}/>
-      <Button title="프로필 저장" disabled={busy} onPress={() => void run(async () => { await account.saveProfile(profile); setNotice('서버에 설정을 저장했어요.'); })}/>
+      <Button title="프로필 저장" disabled={busy} onPress={saveProfile}/>
     </Panel>
     <Panel>
       {!!account.pending && <Text style={styles.text}>동기화를 기다리는 기록 {account.pending}개</Text>}

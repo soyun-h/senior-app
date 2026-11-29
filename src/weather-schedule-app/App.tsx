@@ -119,7 +119,7 @@ function Allit() {
     ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android ? '정각 알람은 설치형 안드로이드 앱에서 울려요.' : undefined);
 
   switch (screen) {
-    case 'home': return <HomeScreen characterId={account?.profile.character} onNavigate={navigate}
+    case 'home': return <HomeScreen characterId={account?.profile.character} birthday={account?.profile.birthDate} onNavigate={navigate}
       onSettings={() => open('settings')} onVoice={() => open('voice')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
