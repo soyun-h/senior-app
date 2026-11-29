@@ -83,7 +83,7 @@ export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio:
       if (signal.aborted) return;
       setError(undefined);
       if (!(await bridge.homeMicrophoneStatus()).granted) {
-        throw new Error('설정의 말벗에서 마이크 권한을 확인해 주세요.');
+        throw new Error('휴대전화 설정에서 마이크 권한을 확인해 주세요.');
       }
       if (signal.aborted) return;
       callbacks.current.stopHomeAudio();
@@ -115,7 +115,7 @@ export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio:
       if (!signal.aborted) {
         setSpeech(undefined);
         setPhase('error');
-        setError(`${reason instanceof Error ? reason.message : typeof reason?.message === 'string' ? reason.message : '음성 대화를 시작하지 못했어요.'} 설정의 말벗에서 다시 시작하거나 글로 입력할 수 있어요.`);
+        setError(`${reason instanceof Error ? reason.message : typeof reason?.message === 'string' ? reason.message : '음성 대화를 시작하지 못했어요.'}`);
       }
     });
     return () => {

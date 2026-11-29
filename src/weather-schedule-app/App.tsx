@@ -15,6 +15,9 @@ import type { BottomTabId } from './src/navigation/bottomTabs';
 import { AccountGate, useAccount } from './src/features/account/Account';
 type Screen = BottomTabId | 'schedule-add' | CarePage;
 
+// Compatibility with the existing settings row until the settings redesign is integrated.
+function ignoreRetiredVoiceMenu() {}
+
 function Allit() {
   const account = useAccount();
   const accountId = account?.id;
@@ -22,8 +25,6 @@ function Allit() {
   const [registrationNotice,setRegistrationNotice]=useState(false);
   const [saving,setSaving]=useState(false);
   const [screen,setScreen]=useState<Screen>('home');
-  const [openHomeVoice, setOpenHomeVoice] = useState(false);
-  useEffect(() => { if (screen !== 'home') setOpenHomeVoice(false); }, [screen]);
   const [existing, setExisting] = useState<Schedule>();
   const [calendarDate, setCalendarDate] = useState(dateKeyAt);
   const [editReturn, setEditReturn] = useState<'schedule' | 'calendar'>('schedule');
@@ -192,7 +193,6 @@ function Allit() {
 
   switch (screen) {
     case 'home': return <HomeScreen characterId={account?.profile.character} onNavigate={navigate}
-      voiceControlsOpen={openHomeVoice} onCloseVoiceControls={() => setOpenHomeVoice(false)}
       onSettings={() => open('settings')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
@@ -213,7 +213,7 @@ function Allit() {
         setScreen(editReturn);
       }} onNavigate={navigate}/>;
     default: return <AndroidCareScreen key={screen + (target?.action?.key ?? '')} page={screen} status={status}
-      onStatus={next => { statusRevision.current++; applyNativeStatus(next); }} nativeError={nativeError} navigate={navigate} open={open} onHomeVoice={() => { setOpenHomeVoice(true); setScreen('home'); }} back={back} schedule={target?.schedule} date={target?.date}
+      onStatus={next => { statusRevision.current++; applyNativeStatus(next); }} nativeError={nativeError} navigate={navigate} open={open} onHomeVoice={ignoreRetiredVoiceMenu} back={back} schedule={target?.schedule} date={target?.date}
       fromAlarm={target?.action?.action === 'photo'} onComplete={async () => {
         if (target?.schedule && target.date) accept(await repository.complete(target.schedule.id, target.date, Date.now(), 'photo'));
       }} onDone={async () => {
