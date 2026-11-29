@@ -19,8 +19,8 @@ import { testScheduleId } from '../features/account/legacyData';
 
 export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'voice' | 'upcoming' | 'account' | 'avatar' | 'inquiry';
 const titles: Record<CarePage, string> = {
-  settings: '설정', guardians: '가족정보', proof: '인증하기', records: '사진 인증 기록', voice: '말벗', upcoming: '예정된 일정', account: '회원정보',
-  avatar: '아바타', inquiry: '문의사항',
+  settings: '설정', guardians: '가족정보', proof: '인증하기', records: '사진 인증 기록', voice: '캐릭터', upcoming: '예정된 일정', account: '회원정보',
+  avatar: '캐릭터', inquiry: '문의사항',
 };
 const alarmTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
@@ -254,12 +254,12 @@ export function AndroidCareScreen({ page, status, onStatus, navigate, back, open
     }
   }
 
-  // 설정·회원정보·아바타·가족정보·문의사항은 피그마 12주차 '설정' 디자인(SettingsScreens.tsx)으로 그린다.
+  // 설정·회원정보·캐릭터·가족정보·문의사항은 피그마 12주차 '설정' 디자인(SettingsScreens.tsx)으로 그린다.
   // 버튼이 하는 일(저장, 보호자, 알람 설정, 로그아웃 등)은 이 파일의 기존 함수를 그대로 쓴다.
   if (page === 'settings') {
     const extra: MenuItem[] = [
       { label: '사진 인증 기록', onPress: () => open('records') },
-      // 예전 '말벗' 버튼은 위의 '아바타' 메뉴로 합쳤다.
+      // 예전 '말벗' 버튼은 위의 '캐릭터' 메뉴로 합쳤다.
     ];
     if (bridge) {
       extra.push(
@@ -282,7 +282,7 @@ export function AndroidCareScreen({ page, status, onStatus, navigate, back, open
     const info = status?.nextAlarmAt ? `다음 알람 ${alarmTime.format(status.nextAlarmAt)}`
       : bridge ? '' : '휴대전화 알람과 카메라는 Android용 올잇에서 사용할 수 있어요.';
     return <SettingsMenu onBack={finishPage} busy={busy} notice={notice || info} extra={extra}
-      open={target => { if (!account && (target === 'account' || target === 'avatar')) setNotice('로그인하면 회원정보와 아바타를 바꿀 수 있어요.'); else open(target); }}
+      open={target => { if (!account && (target === 'account' || target === 'avatar')) setNotice('로그인하면 회원정보와 캐릭터를 바꿀 수 있어요.'); else open(target); }}
       loginLabel={login} onLogout={account ? () => void run(account.signOut) : undefined}/>;
   }
   if (page === 'account' && account) return <ProfileSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;

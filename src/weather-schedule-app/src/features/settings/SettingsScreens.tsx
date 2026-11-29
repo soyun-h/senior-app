@@ -1,7 +1,7 @@
 /*
- * 설정 화면 (피그마 12주차 '설정' 묶음: 설정 · 회원정보 · 가족정보 + 아바타 · 문의사항).
+ * 설정 화면 (피그마 12주차 '설정' 묶음: 설정 · 회원정보 · 가족정보 + 캐릭터 · 문의사항).
  * 화면 모양만 이 파일에서 그리고, 저장·보호자·로그아웃 같은 기능은 기존 코드(Account.tsx, AndroidCareScreen.tsx)를 그대로 부른다.
- * 피그마에 없는 기존 기능(사진 인증 기록, 말벗, 알람 설정, 동기화, 개인정보 처리방침, 회원 탈퇴 등)도 지우지 않고 같은 모양으로 이어 붙였다.
+ * 피그마에 없는 기존 기능(사진 인증 기록, 캐릭터, 알람 설정, 동기화, 개인정보 처리방침, 회원 탈퇴 등)도 지우지 않고 같은 모양으로 이어 붙였다.
  */
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
@@ -110,7 +110,7 @@ export interface MenuItem { label: string; detail?: string; onPress(): void; dis
 
 export function SettingsMenu({ onBack, open, extra, notice, busy, loginLabel, onLogout }: {
   onBack(): void; open(page: 'account' | 'avatar' | 'guardians' | 'inquiry'): void;
-  /** 피그마에 없는 기존 기능(사진 인증 기록, 말벗, 알람 설정 등) */
+  /** 피그마에 없는 기존 기능(사진 인증 기록, 캐릭터, 알람 설정 등) */
   extra: MenuItem[]; notice: string; busy: boolean;
   /** 예: '카카오 로그인'. 로그인하지 않은 체험 모드면 undefined */
   loginLabel?: string; onLogout?: () => void;
@@ -123,7 +123,7 @@ export function SettingsMenu({ onBack, open, extra, notice, busy, loginLabel, on
   </View>}>
     <Notice text={notice}/>
     <MenuRow label="회원정보" onPress={() => open('account')}/>
-    <MenuRow label="아바타" onPress={() => open('avatar')}/>
+    <MenuRow label="캐릭터" onPress={() => open('avatar')}/>
     <MenuRow label="가족정보" onPress={() => open('guardians')}/>
     <MenuRow label="문의사항" onPress={() => open('inquiry')}/>
     {extra.length > 0 && <SectionLabel>그 밖의 기능</SectionLabel>}
@@ -246,7 +246,7 @@ export function ProfileSettings({ onBack, run, busy, notice, setNotice }: {
   </SettingsFrame>;
 }
 
-/* ---------- 아바타 ---------- */
+/* ---------- 캐릭터 ---------- */
 
 export function AvatarSettings({ onBack, run, busy, notice, setNotice }: {
   onBack(): void; run(task: () => Promise<void>): Promise<void>; busy: boolean; notice: string; setNotice(value: string): void;
@@ -259,7 +259,7 @@ export function AvatarSettings({ onBack, run, busy, notice, setNotice }: {
     await account.saveProfile({ ...account.profile, character, speak });
     setNotice(`${getCharacter(character).name}(으)로 저장했어요.`);
   });
-  return <SettingsFrame title="아바타" onBack={onBack} busy={busy} footer={<DoneButton onPress={save} disabled={busy}/>}>
+  return <SettingsFrame title="캐릭터" onBack={onBack} busy={busy} footer={<DoneButton onPress={save} disabled={busy}/>}>
     <Notice text={notice}/>
     <Text style={s.label}>함께할 친구</Text>
     <View style={s.grid}>
@@ -274,9 +274,9 @@ export function AvatarSettings({ onBack, run, busy, notice, setNotice }: {
         </Pressable>;
       })}
     </View>
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: speak }} accessibilityLabel="말벗 대답 소리로 듣기"
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: speak }} accessibilityLabel="캐릭터 대답 소리로 듣기"
       onPress={() => setSpeak(!speak)} style={s.toggleRow}>
-      <Text style={s.rowText}>말벗 대답 소리로 듣기</Text>
+      <Text style={s.rowText}>캐릭터 대답 소리로 듣기</Text>
       <ScheduleAsset name={speak ? 'toggle-on' : 'toggle-off'} width={48} height={24}/>
     </Pressable>
   </SettingsFrame>;

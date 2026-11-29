@@ -5,12 +5,12 @@ import { HomeText } from './HomeText';
 /** 캐릭터 대사창. 아래쪽 bottom 90 자리는 WeatherMessage가 쓰므로 그 위에 둔다. */
 export function CharacterDialogue({ name, text, onPress }: { name: string; text: string; onPress?: () => void }) {
   return (
-    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={onPress ? '말벗 열기' : `${name}: ${text}`}
+    <Pressable accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={onPress ? '캐릭터 열기' : `${name}: ${text}`}
       accessibilityHint={onPress ? `${name}에게 말을 거는 화면을 열어요. ${text}` : undefined}
       accessibilityLiveRegion="polite" onPress={onPress} style={styles.panel}>
       <GlassSurface strong />
       <HomeText style={styles.text}>{text}</HomeText>
-      {onPress && <HomeText style={styles.voice}>말벗 열기</HomeText>}
+      {onPress && <HomeText style={styles.voice}>캐릭터 열기</HomeText>}
     </Pressable>
   );
 }

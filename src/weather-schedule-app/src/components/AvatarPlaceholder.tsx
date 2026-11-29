@@ -3,8 +3,8 @@ import { theme } from '../theme/tokens';
 
 export function AvatarPlaceholder() {
   return (
-    <View style={styles.container} accessible accessibilityLabel="아바타 준비 공간">
-      <Text style={styles.text}>아바타가 함께할 공간이에요</Text>
+    <View style={styles.container} accessible accessibilityLabel="캐릭터 준비 공간">
+      <Text style={styles.text}>캐릭터가 함께할 공간이에요</Text>
     </View>
   );
 }
