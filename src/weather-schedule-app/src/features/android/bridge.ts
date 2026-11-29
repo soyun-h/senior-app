@@ -9,6 +9,15 @@ export type AlarmSyncResult = NativeStatus & {
 export type AlarmAction = { key: string; id: string; date: string; action: 'before' | 'confirm' | 'photo' };
 export type ProofPhoto = { id: string; uri: string; capturedAt?: number };
 type AccountScope = { accountId?: string };
+type AllitEvents = {
+  changed: undefined;
+  voiceOutputChanged: undefined;
+  recognitionProgress: { key: string; phase: 'listening' | 'partial' | 'processing'; text?: string };
+  speechProgress: { key: string; phase: 'start' | 'range'; start?: number; end?: number };
+};
+type AllitEvent = keyof AllitEvents;
+type ListenerHandle = PluginListenerHandle & { ready?: Promise<void> };
+
 export type AndroidBridge = {
   status(): Promise<NativeStatus>;
   diagnostics(options: AccountScope): Promise<{ originAllowed: boolean; accountMatches: boolean }>;
@@ -27,10 +36,12 @@ export type AndroidBridge = {
   share(options: AccountScope & { id: string; body: string }): Promise<void>;
   recognize(): Promise<{ text?: string }>;
   voicePlaybackAllowed(): Promise<{ allowed: boolean }>;
-  speak(options: { text: string }): Promise<void>;
-  stopVoice(): Promise<void>;
+  recognizeOnHome(options: { key: string }): Promise<{ text?: string }>;
+  stopHomeRecognition(options: { key: string }): Promise<void>;
+  speak(options: { text: string; key?: string }): Promise<void>;
+  stopVoice(options?: { key: string }): Promise<void>;
   testAlarm(options: { cancel: boolean }): Promise<NativeStatus>;
-  addListener(event: 'changed' | 'voiceOutputChanged', listener: () => void): Promise<PluginListenerHandle>;
+  addListener<K extends AllitEvent>(event: K, listener: (payload?: AllitEvents[K]) => void): Promise<ListenerHandle>;
   authGet(options: { key: string }): Promise<{ value?: string }>;
   authSet(options: { key: string; value?: string }): Promise<void>;
   authLaunch(options: { url: string }): Promise<void>;
@@ -41,13 +52,17 @@ export type AndroidBridge = {
 };
 
 // Capacitor captures the native method table at registration. Wait for the table before registering.
-type AllitEvent = Parameters<AndroidBridge['addListener']>[0];
 export function createAndroidBridge(platform: string, available: () => boolean,
   register: () => AndroidBridge, delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {
   if (platform !== 'android') return null;
   let allit: AndroidBridge | undefined;
   let connecting: Promise<AndroidBridge> | undefined;
-  const listeners = new Map<AllitEvent, { callbacks: Set<() => void>; connecting: boolean; attached: boolean }>();
+  type Payload = AllitEvents[AllitEvent];
+  type Subscriber = (data?: Payload) => void;
+  const listeners = new Map<AllitEvent, {
+    callbacks: Set<Subscriber>; connecting: boolean; attached: boolean;
+    ready: Promise<void>; markReady: () => void;
+  }>();
 
   function connect() {
     if (allit) return Promise.resolve(allit);
@@ -61,19 +76,23 @@ export function createAndroidBridge(platform: string, available: () => boolean,
     })().finally(() => { connecting = undefined; });
   }
 
-  async function addListener(event: AllitEvent, callback: () => void): Promise<PluginListenerHandle> {
-    const entry = listeners.get(event) ?? { callbacks: new Set<() => void>(), connecting: false, attached: false };
+  async function addListener<K extends AllitEvent>(event: K, callback: (data?: AllitEvents[K]) => void): Promise<ListenerHandle> {
+    let markReady = () => {};
+    const entry = listeners.get(event) ?? {
+      callbacks: new Set<Subscriber>(), connecting: false, attached: false,
+      ready: new Promise<void>(resolve => { markReady = resolve; }), markReady,
+    };
     listeners.set(event, entry);
     // Each subscription owns its cleanup, even when callers share the same callback.
-    const subscriber = () => callback();
+    const subscriber = (data?: Payload) => callback(data as AllitEvents[K]);
     entry.callbacks.add(subscriber);
     if (!entry.connecting && !entry.attached) {
       entry.connecting = true;
       let recovered = !available();
-      const emit = () => {
+      const emit = (data?: Payload) => {
         for (const listener of [...entry.callbacks]) {
           if (!entry.callbacks.has(listener)) continue;
-          try { listener(); }
+          try { listener(data); }
           catch (error) { console.warn('[AllitBridge] Event callback failed', error instanceof Error ? error.name : 'Error'); }
         }
       };
@@ -86,6 +105,7 @@ export function createAndroidBridge(platform: string, available: () => boolean,
               // The native listener is shared for the WebView lifetime. Screen cleanup removes JS callbacks.
               await bridge.addListener(event, emit);
               entry.attached = true;
+            entry.markReady();
               if (recovered) emit();
               return;
             } catch {
@@ -96,7 +116,7 @@ export function createAndroidBridge(platform: string, available: () => boolean,
         } finally { entry.connecting = false; }
       })();
     }
-    return { remove: async () => { entry.callbacks.delete(subscriber); } };
+    return { ready: entry.ready, remove: async () => { entry.callbacks.delete(subscriber); } };
   }
 
   return new Proxy({ addListener } as AndroidBridge, {

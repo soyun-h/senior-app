@@ -16,7 +16,10 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
@@ -35,7 +38,10 @@ import org.json.JSONArray
 import java.util.Locale
 import java.util.UUID
 
-@CapacitorPlugin(name = "Allit", permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])])
+@CapacitorPlugin(name = "Allit", permissions = [
+    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+    Permission(alias = "microphone", strings = [Manifest.permission.RECORD_AUDIO]),
+])
 class AllitPlugin : Plugin() {
     private val ringerModes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -350,7 +356,83 @@ class AllitPlugin : Plugin() {
         call?.resolve(if (result.resultCode == Activity.RESULT_OK && text != null) JSObject().put("text", text) else JSObject())
     }
 
+    private var recognition: SpeechRecognizer? = null
+    private var recognitionCall: PluginCall? = null
+
+    @PluginMethod fun recognizeOnHome(call: PluginCall) = checked(call) {
+        check(recognitionCall == null && speech == null) { "기존 음성 입력이나 재생이 끝난 뒤 다시 시도해 주세요." }
+        check(SpeechRecognizer.isRecognitionAvailable(context)) { "한국어 음성 인식을 사용할 수 없어요. 글로 입력해 주세요." }
+        recognitionCall = call
+        if (getPermissionState("microphone") == PermissionState.GRANTED) startRecognition(call)
+        else try {
+            requestPermissionForAlias("microphone", call, "homeMicrophonePermission")
+        } catch (error: Exception) {
+            finishRecognition(error = "마이크 권한을 요청하지 못했어요.")
+        }
+    }
+
+    @PermissionCallback private fun homeMicrophonePermission(call: PluginCall) = checked(call) {
+        if (recognitionCall !== call) return@checked
+        if (getPermissionState("microphone") == PermissionState.GRANTED) startRecognition(call)
+        else finishRecognition(error = "휴대전화 설정에서 마이크 권한을 허용한 뒤 다시 시도해 주세요.")
+    }
+
+    private fun startRecognition(call: PluginCall) {
+        try {
+            val input = SpeechRecognizer.createSpeechRecognizer(context)
+            recognition = input
+            fun alive() = recognition === input && recognitionCall === call
+            fun progress(phase: String, text: String? = null) {
+                if (alive()) notifyListeners("recognitionProgress", JSObject()
+                    .put("key", call.getString("key")).put("phase", phase).put("text", text))
+            }
+            fun text(data: Bundle?) = data?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            input.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = progress("listening")
+                override fun onBeginningOfSpeech() = progress("listening")
+                override fun onPartialResults(partialResults: Bundle?) = progress("partial", text(partialResults))
+                override fun onEndOfSpeech() = progress("processing")
+                override fun onResults(results: Bundle?) { if (alive()) finishRecognition(text(results)) }
+                override fun onError(error: Int) {
+                    if (!alive()) return
+                    finishRecognition(error = when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "마이크 권한을 확인한 뒤 다시 시도해 주세요."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "음성 인식 연결을 확인한 뒤 다시 시도해 주세요."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "인식된 말이 없어요. 다시 말하거나 글로 입력해 주세요."
+                        else -> "음성을 인식하지 못했어요. 다시 말하거나 글로 입력해 주세요."
+                    })
+                }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            input.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            })
+        } catch (error: Exception) {
+            finishRecognition(error = "음성 인식을 시작하지 못했어요. 다시 시도해 주세요.")
+        }
+    }
+
+    private fun finishRecognition(text: String? = null, error: String? = null) {
+        val call = recognitionCall ?: return
+        val input = recognition
+        recognitionCall = null
+        recognition = null
+        runCatching { input?.cancel() }
+        runCatching { input?.destroy() }
+        if (error == null) call.resolve(JSObject().put("text", text)) else call.reject(error)
+    }
+
+    @PluginMethod fun stopHomeRecognition(call: PluginCall) = checked(call) {
+        if (recognitionCall?.getString("key") == call.getString("key")) finishRecognition()
+        call.resolve()
+    }
+
     @PluginMethod fun speak(call: PluginCall) = checked(call) {
+        check(recognitionCall == null) { "음성 입력이 끝난 뒤 답변을 읽을 수 있어요." }
         val text = call.getString("text").orEmpty()
         require(text.isNotBlank() && text.length <= TextToSpeech.getMaxSpeechInputLength())
         if (!isVoicePlaybackAllowed()) { call.resolve(); return@checked }
@@ -373,8 +455,19 @@ class AllitPlugin : Plugin() {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         voice?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String) {}
+            override fun onStart(utteranceId: String) = progress(utteranceId, "start")
+            override fun onRangeStart(utteranceId: String, start: Int, end: Int, frame: Int) =
+                progress(utteranceId, "range", start, end)
+            private fun progress(id: String, phase: String, start: Int? = null, end: Int? = null) {
+                activity.runOnUiThread {
+                    val current = speech?.takeIf { it.first == id }?.second ?: return@runOnUiThread
+                    val key = current.getString("key") ?: return@runOnUiThread
+                    notifyListeners("speechProgress", JSObject().put("key", key).put("phase", phase)
+                        .put("start", start).put("end", end))
+                }
+            }
             override fun onDone(utteranceId: String) = finish(utteranceId, null)
+            override fun onStop(utteranceId: String, interrupted: Boolean) = finish(utteranceId, null)
             @Suppress("OVERRIDE_DEPRECATION") override fun onError(utteranceId: String) = finish(utteranceId, "음성 재생에 실패했어요.")
             private fun finish(id: String, error: String?) { activity.runOnUiThread { if (speech?.first == id) endSpeech(error) } }
         })
@@ -387,8 +480,16 @@ class AllitPlugin : Plugin() {
         if (error == null) call.resolve() else call.reject(error)
     }
 
-    @PluginMethod fun stopVoice(call: PluginCall) = checked(call) { voice?.stop(); endSpeech(); call.resolve() }
+    @PluginMethod fun stopVoice(call: PluginCall) = checked(call) {
+        val key = call.getString("key")
+        if (key == null || speech?.second?.getString("key") == key) { voice?.stop(); endSpeech() }
+        call.resolve()
+    }
+    override fun handleOnPause() {
+        if (recognition != null) finishRecognition()
+    }
     override fun handleOnDestroy() {
+        finishRecognition()
         if (observingRinger) context.unregisterReceiver(ringerModes)
         observingRinger = false
         endSpeech()

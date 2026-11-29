@@ -5,20 +5,17 @@ import { ScheduleText as Text } from '../components/schedule/ScheduleText';
 import { ScheduleAsset } from '../components/schedule/ScheduleAsset';
 import { android, photoSource, type NativeStatus, type ProofPhoto } from '../features/android/bridge';
 import { emptyRecords, loadPrimaryGuardian, loadRecords, savePrimaryGuardian, updateRecords, type Guardian, type Proof } from '../features/android/careStorage';
-import { demoReply } from '../features/avatar/characterBrain';
 import { getCharacter } from '../features/avatar/characterConfig';
-import { recognizeKorean, speakKorean } from '../features/avatar/voiceIO';
 import { dateKeyAt, formatDate, formatTime, type Schedule } from '../features/schedules/model';
 import type { BottomTabId } from '../navigation/bottomTabs';
 import { privacyLink, useAccount } from '../features/account/Account';
 import { cloudOrigin, newId } from '../features/account/client';
-import type { Conversations } from '../features/account/conversations';
 import type { CharacterId } from '../features/avatar/characterTypes';
 import { testScheduleId } from '../features/account/legacyData';
 
-export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'voice' | 'account';
+export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'account';
 const titles: Record<CarePage, string> = {
-  settings: '설정', guardians: '주요 연락처', proof: '인증하기', records: '사진 인증 기록', voice: '말벗', account: '계정 및 개인정보',
+  settings: '설정', guardians: '주요 연락처', proof: '인증하기', records: '사진 인증 기록', account: '계정 및 개인정보',
 };
 const alarmTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
@@ -35,9 +32,9 @@ function Field({ title, value, onChange, phone = false, maxLength }: { title: st
 }
 function Panel({ children }: { children: ReactNode }) { return <View style={styles.panel}>{children}</View>; }
 
-export function AndroidCareScreen({ page, status, onStatus, nativeError, navigate, back, open, schedule, date, onComplete, onDone, fromAlarm }: {
+export function AndroidCareScreen({ page, status, onStatus, nativeError, navigate, back, open, onHomeVoice, schedule, date, onComplete, onDone, fromAlarm }: {
   page: CarePage; nativeError?: string; status?: NativeStatus; onStatus: (status: NativeStatus) => void;
-  navigate: (tab: BottomTabId) => void; back: () => void; open: (screen: CarePage) => void;
+  navigate: (tab: BottomTabId) => void; back: () => void; open: (screen: CarePage) => void; onHomeVoice: () => void;
   schedule?: Schedule; date?: string; onComplete: () => Promise<void>;
   onDone: () => Promise<void>; fromAlarm: boolean;
 }) {
@@ -45,8 +42,6 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
   const account = useAccount();
   const accountId = account?.id;
   const accountCare = account?.care;
-  const conversations = account?.conversations;
-  const character = account?.profile.character ?? 'char1';
   const [records, setRecords] = useState(emptyRecords);
   const [guardiansKnown, setGuardiansKnown] = useState(false);
   const [primary, setPrimary] = useState<string | null>(null);
@@ -62,16 +57,10 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
   const [facing, setFacing] = useState<'front' | 'back'>('back');
   const [sharing, setSharing] = useState(false);
   const [message, setMessage] = useState<string>();
-  const [transcript, setTranscript] = useState('');
-  const [lastUtterance, setLastUtterance] = useState('');
-  const [response, setResponse] = useState('');
-  const [voicePhase, setVoicePhase] = useState<'listening' | 'speaking'>();
-  const voiceJob = useRef<AbortController | undefined>(undefined);
   const cameraOpened = useRef(false);
   const retainedPhoto = useRef<string | undefined>(undefined);
   const proofCompletion = useRef<Promise<void> | undefined>(undefined);
   const [completionFailed, setCompletionFailed] = useState(false);
-  const conversation = useRef<{ session: ReturnType<Conversations['open']>; started: boolean } | undefined>(undefined);
   const testPhoto = page === 'proof' && !schedule && status?.debug === true;
   const recipient = records.guardians.find(target => target.id === primary) ??
     (records.guardians.length === 1 ? records.guardians[0] : undefined);
@@ -108,16 +97,6 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
       .catch(error => { if (live) setNotice(error.message); });
     return () => { live = false; };
   }, [accountCare, accountId, page]);
-  useEffect(() => {
-    if (page !== 'voice') return;
-    const current = conversations && { session: conversations.open(character), started: false };
-    conversation.current = current;
-    return () => {
-      voiceJob.current?.abort();
-      conversation.current = undefined;
-      if (current?.started) void conversations?.close(current.session).then(() => conversations.flush()).catch(() => {});
-    };
-  }, [character, conversations, page]);
   useEffect(() => {
     const uri = photo?.uri;
     return () => { if (uri?.startsWith('blob:')) URL.revokeObjectURL(uri); };
@@ -204,7 +183,6 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
   function finishPage() {
     void run(async () => {
       if (page === 'proof' && photo && !proof && retainedPhoto.current !== photo.id) await bridge?.removePhoto({ accountId, id: photo.id });
-      if (page === 'voice') await bridge?.stopVoice();
       if (page === 'proof') {
         if (completionFailed) { completeProof(); return; }
         if (proofCompletion.current) await proofCompletion.current;
@@ -212,32 +190,6 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
       }
       back();
     });
-  }
-
-  function runVoice(task: (signal: AbortSignal) => Promise<void>) {
-    void run(async () => {
-      const job = new AbortController();
-      voiceJob.current = job;
-      try { await task(job.signal); }
-      finally { voiceJob.current = undefined; setVoicePhase(undefined); }
-    });
-  }
-
-  async function answer(text: string, signal: AbortSignal) {
-    if (signal.aborted) return;
-    const reply = demoReply(getCharacter(character), text).text;
-    setLastUtterance(text);
-    setResponse(reply);
-    const current = conversation.current;
-    if (conversations && current) {
-      current.started = true;
-      void conversations.record(current.session, newId(), text, reply).then(() => account?.retry())
-        .catch(() => { if (!signal.aborted) setNotice('이 대화를 기기에 기록하지 못했어요.'); });
-    }
-    if (reply && account?.profile.speak !== false) {
-      setVoicePhase('speaking');
-      await speakKorean(reply, signal);
-    }
   }
 
   return <ScheduleShell onNavigate={tab => { if (!busy && (page !== 'proof' || proof)) navigate(tab); }} form>
@@ -267,7 +219,7 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
         </Panel>}
         <Button title="보호자 연락처" onPress={() => open('guardians')}/>
         <Button title="사진 인증 기록" onPress={() => open('records')}/>
-        <Button title="말벗" onPress={() => open('voice')}/>
+        <Button title="말벗" onPress={onHomeVoice}/>
         {account && <Button title="계정 및 개인정보" onPress={() => open('account')}/>}
         {bridge ? <Panel>
           <Text style={styles.heading}>안드로이드 알람</Text>
@@ -344,26 +296,6 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
           })}/>
           {sharing && <Button title="시스템 공유로 사진 보내기" disabled={busy} onPress={() => void run(() => bridge.share({ accountId, id: proof.id, body }))}/>}
         </>}
-      </Panel>}
-      {page === 'voice' && <Panel>
-        <Text style={styles.heading}>{getCharacter(character).name}에게 말 걸기</Text>
-        {!!lastUtterance && <Text style={styles.text}>나 · {lastUtterance}</Text>}
-        {!!response && <Text accessibilityLiveRegion="polite" style={styles.text}>{getCharacter(character).name} · {response}</Text>}
-        {voicePhase === 'listening' && <Text accessibilityLiveRegion="polite" style={styles.text}>듣고 있어요.</Text>}
-        <Button title={lastUtterance ? '계속 말하기' : '음성 인식 시작'} disabled={busy} onPress={() => runVoice(async signal => {
-          setVoicePhase('listening');
-          const text = await recognizeKorean(signal);
-          if (signal.aborted) return;
-          if (text) await answer(text.slice(0, 4096), signal);
-          else setNotice('인식된 말이 없어요. 다시 말하거나 글로 입력해 주세요.');
-        })}/>
-        {voicePhase && (voicePhase === 'speaking' || !bridge) && <Button
-          title={voicePhase === 'speaking' ? '재생 중지' : '듣기 중지'} onPress={() => voiceJob.current?.abort()}/>}
-        <Field title="글로 입력" value={transcript} onChange={setTranscript} maxLength={4096}/>
-        <Button title="글로 보내기" disabled={busy || !transcript.trim()} onPress={() => runVoice(async signal => {
-          setTranscript('');
-          await answer(transcript.trim(), signal);
-        })}/>
       </Panel>}
       {page === 'account' && account && <AccountSettings setNotice={setNotice} run={run} busy={busy}/>}
     </ScrollView>

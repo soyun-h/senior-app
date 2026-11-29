@@ -25,7 +25,6 @@ function Allit() {
   const [existing, setExisting] = useState<Schedule>();
   const [calendarDate, setCalendarDate] = useState(dateKeyAt);
   const [editReturn, setEditReturn] = useState<'schedule' | 'calendar'>('schedule');
-  const [voiceReturn, setVoiceReturn] = useState<'home' | 'settings'>('settings');
   const [target, setTarget] = useState<{ schedule?: Schedule; date: string; action?: AlarmAction }>();
   const [status, setStatus] = useState<NativeStatus>();
   const [nativeError, setNativeError] = useState('');
@@ -165,9 +164,9 @@ function Allit() {
 
   const back = useCallback(() => {
     if (saving || screen === 'proof' && activePhoto.current) return;
-    setScreen(screen === 'schedule-add' ? editReturn : screen === 'voice' ? voiceReturn
+    setScreen(screen === 'schedule-add' ? editReturn
       : screen === 'guardians' || screen === 'records' || screen === 'account' ? 'settings' : 'home');
-  }, [editReturn, saving, screen, voiceReturn]);
+  }, [editReturn, saving, screen]);
   function navigate(tab: BottomTabId) { if (!saving) setScreen(tab); }
   useEffect(()=>{
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -182,7 +181,6 @@ function Allit() {
     setScreen('schedule-add');
   }
   function open(page: CarePage) {
-    if (page === 'voice') setVoiceReturn(screen === 'home' ? 'home' : 'settings');
     setTarget(undefined);
     setScreen(page);
   }
@@ -192,7 +190,7 @@ function Allit() {
 
   switch (screen) {
     case 'home': return <HomeScreen characterId={account?.profile.character} onNavigate={navigate}
-      onSettings={() => open('settings')} onVoice={() => open('voice')}/>;
+      onSettings={() => open('settings')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
     case 'calendar': return <CalendarScreen date={calendarDate} onSelect={setCalendarDate} onAdd={() => edit()} onEdit={edit} onNavigate={navigate}/>;
@@ -212,7 +210,7 @@ function Allit() {
         setScreen(editReturn);
       }} onNavigate={navigate}/>;
     default: return <AndroidCareScreen key={screen + (target?.action?.key ?? '')} page={screen} status={status}
-      onStatus={next => { statusRevision.current++; applyNativeStatus(next); }} nativeError={nativeError} navigate={navigate} open={open} back={back} schedule={target?.schedule} date={target?.date}
+      onStatus={next => { statusRevision.current++; applyNativeStatus(next); }} nativeError={nativeError} navigate={navigate} open={open} onHomeVoice={() => setScreen('home')} back={back} schedule={target?.schedule} date={target?.date}
       fromAlarm={target?.action?.action === 'photo'} onComplete={async () => {
         if (target?.schedule && target.date) accept(await repository.complete(target.schedule.id, target.date, Date.now(), 'photo'));
       }} onDone={async () => {
