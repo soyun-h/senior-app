@@ -28,11 +28,12 @@ const centerStops = [
 // Source PNG is 166px including transparent padding and shadow. The colored
 // circle is 94px across, starting at (36,34); fit that disc to the 48dp button.
 const artworkSize = 166 * 48 / 94;
-export function NavigationActiveArtwork() {
+export function NavigationActiveArtwork({ scale = 1 }: { scale?: number }) {
+  const size = artworkSize * scale;
   const gradientId = `nav-center-${useId().replaceAll(':', '')}`;
-  return <View testID="active-navigation-artwork" pointerEvents="none" style={styles.art}>
-    <Image source={require('../../../assets/design/refinement/buttons/Home button.png')} resizeMode="contain" style={styles.image}/>
-    <Svg width={artworkSize} height={artworkSize} viewBox="0 0 166 166" style={StyleSheet.absoluteFill}>
+  return <View testID="active-navigation-artwork" pointerEvents="none" style={[styles.art, {width: size, height: size, left: -36 * 48 / 94 * scale, top: -34 * 48 / 94 * scale}]}>
+    <Image source={require('../../../assets/design/refinement/buttons/Home button.png')} resizeMode="contain" resizeMethod="scale" style={{ width: size, height: size }}/>
+    <Svg width={size} height={size} viewBox="0 0 166 166" style={StyleSheet.absoluteFill}>
       <Defs><LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="166" gradientUnits="userSpaceOnUse">
         {centerStops.map(([y,color])=><Stop key={y} offset={y/166} stopColor={color}/>)}
       </LinearGradient></Defs>
@@ -41,6 +42,5 @@ export function NavigationActiveArtwork() {
   </View>;
 }
 const styles = StyleSheet.create({
-  art: { position:'absolute',width:artworkSize,height:artworkSize,left:-36*48/94,top:-34*48/94 },
-  image: { width:artworkSize,height:artworkSize },
+  art: { position: 'absolute' },
 });

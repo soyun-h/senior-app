@@ -13,7 +13,7 @@ import { HomeText } from '../components/home/HomeText';
 import { HomeButton } from '../components/home/HomeButton';
 import { ScheduleCard } from '../components/home/ScheduleCard';
 import { WeatherMessage } from '../components/home/WeatherMessage';
-import { BottomNavigation } from '../components/home/BottomNavigation';
+import { BottomNavigation, HOME_CANVAS_HEIGHT, HOME_CANVAS_WIDTH, homeCanvasScale } from '../components/home/BottomNavigation';
 import { useWeather } from '../features/weather/useWeather';
 import { homeSchedules } from '../features/schedules/home';
 import { useSchedules, useToday } from '../features/schedules/ScheduleProvider';
@@ -61,11 +61,10 @@ export function HomeScreen({ characterId, onNavigate, onSettings }: HomeScreenPr
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const availableHeight = height - insets.top - insets.bottom;
-  const scale = Math.min(width / 360, availableHeight / 730);
-  const canvasHeight = 730;
+  const scale = homeCanvasScale(width, availableHeight);
   return <GlassBlurContext.Provider value={blurTarget}><View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-    <View style={{ width: 360 * scale, height: canvasHeight * scale, overflow: 'hidden' }}>
-      <View style={{ width: 360, height: canvasHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
+    <View style={{ width: HOME_CANVAS_WIDTH * scale, height: HOME_CANVAS_HEIGHT * scale, overflow: 'hidden' }}>
+      <View style={{ width: HOME_CANVAS_WIDTH, height: HOME_CANVAS_HEIGHT, transform: [{ scale }], transformOrigin: 'top left' }}>
         <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}>
           <WeatherBackground condition={weather?.condition ?? 'unknown'}/>
           <DialogueAvatar key={`${character.id}:${situation}`} character={character} situation={situation} pose={pose} ref={avatar} onGreeting={() => { setUnsupported(false); setGreeting(true); }}
@@ -90,9 +89,9 @@ export function HomeScreen({ characterId, onNavigate, onSettings }: HomeScreenPr
           dialogue={voice.recordError && dialogue ? `${dialogue}\n대화 기록을 저장하지 못했어요.` : dialogue}
           utterance={greeting || unsupported ? undefined : voice.utterance} speech={voice.speech} listening={voice.phase === 'listening'}
           busy={!!voice.phase} answerRevision={voice.answerRevision} onMicrophone={toggleMicrophone} onType={openComposer}/>
-        <BottomNavigation activeTab="home" onNavigate={onNavigate}/>
       </View>
     </View>
+    <BottomNavigation activeTab="home" onNavigate={onNavigate}/>
     <Modal visible={composer} transparent animationType="fade" onRequestClose={() => setComposer(false)}>
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View accessibilityViewIsModal style={styles.composer}>

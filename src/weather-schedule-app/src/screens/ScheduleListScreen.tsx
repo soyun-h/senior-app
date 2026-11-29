@@ -4,7 +4,7 @@ import { ScheduleSkeleton } from '../components/schedule/ScheduleSkeleton';
 import { ScheduleCompletionMark } from '../components/schedule/ScheduleCompletionMark';
 import { ScheduleText as Text } from '../components/schedule/ScheduleText';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ScheduleShell } from '../components/schedule/ScheduleShell';
 import { ScheduleAsset } from '../components/schedule/ScheduleAsset';
 import { ScheduleDeleteDialog } from '../components/schedule/ScheduleDeleteDialog';
@@ -79,7 +79,7 @@ export function ScheduleListScreen({ onAdd, onEdit, onNavigate, nativeNotice, on
     {!loading&&!loadError&&schedules.map(schedule=>{
       const complete=schedule.completedDates.includes(today),disabled=busy.includes(schedule.id);
       // RN Web otherwise adds a 50ms press-in delay; feedback and the 500ms timer start together.
-      return <Pressable key={schedule.id} accessibilityRole="button" accessibilityLabel={`${schedule.title} 일정 카드`} accessibilityHint="짧게 눌러 수정하고 길게 눌러 삭제합니다" onPressIn={()=>{longPressHandled.current.delete(schedule.id);setPressing(schedule.id);}} onPressOut={()=>{if(!longPressHandled.current.has(schedule.id))setPressing(current=>current===schedule.id?null:current);}} onPress={()=>{if(!longPressHandled.current.has(schedule.id))onEdit(schedule);}} disabled={disabled} {...(Platform.OS==='web'?{delayPressIn:0}:{unstable_pressDelay:0})} delayLongPress={SCHEDULE_LONG_PRESS_MS} onLongPress={()=>{longPressHandled.current.add(schedule.id);setToast(current=>current?.kind==='registration'?current:null);setDeleting(schedule);setDeleteError(undefined);}}><CardFrame source={complete?require('../../assets/schedule/images/card-on.png'):require('../../assets/schedule/images/card-off.png')} pressed={pressing===schedule.id} latched={deleting?.id===schedule.id} complete={complete}>
+      return <Pressable key={schedule.id} accessibilityRole="button" accessibilityLabel={`${schedule.title} 일정 카드`} accessibilityHint="짧게 눌러 수정하고 길게 눌러 삭제합니다" onPressIn={()=>{longPressHandled.current.delete(schedule.id);setPressing(schedule.id);}} onPressOut={()=>{if(!longPressHandled.current.has(schedule.id))setPressing(current=>current===schedule.id?null:current);}} onPress={()=>{if(!longPressHandled.current.has(schedule.id))onEdit(schedule);}} disabled={disabled} {...(Platform.OS==='web'?{delayPressIn:0}:{unstable_pressDelay:0})} delayLongPress={SCHEDULE_LONG_PRESS_MS} onLongPress={()=>{longPressHandled.current.add(schedule.id);setToast(current=>current?.kind==='registration'?current:null);setDeleting(schedule);setDeleteError(undefined);}}><CardFrame pressed={pressing===schedule.id} latched={deleting?.id===schedule.id} complete={complete}>
         <Pressable accessibilityRole="checkbox" accessibilityLabel={`${schedule.title} 완료`} accessibilityState={{checked:complete,disabled}} aria-checked={complete} disabled={disabled} onPressIn={event=>event.stopPropagation()} onPress={event=>{event.stopPropagation();void completeSchedule(schedule);}} onLongPress={event=>event.stopPropagation()} style={styles.checkTouch}>
           <View style={[styles.check,!complete&&{borderColor:'#D8D8D8'},complete&&styles.complete]}>{complete&&<ScheduleCompletionMark/>}</View>
         </Pressable>
@@ -96,20 +96,27 @@ export function ScheduleListScreen({ onAdd, onEdit, onNavigate, nativeNotice, on
   </ScheduleShell>;
 }
 /** Fixed layout with a visual-only transform; original PNGs stay mounted beneath content. */
-function CardFrame({ source, children, pressed, latched, complete }: { source: ImageSourcePropType; children: ReactNode; pressed:boolean; latched:boolean; complete:boolean }) {
+function CardFrame({ children, pressed, latched, complete }: { children: ReactNode; pressed:boolean; latched:boolean; complete:boolean }) {
   const {opacity,scale}=useSoftCardPress(pressed,latched);
   return <Animated.View testID="schedule-card-soft-press" style={[styles.card,{transform:[{scale}]}]}>
     <View pointerEvents="none" collapsable={false} style={StyleSheet.absoluteFill}>
-      <Image accessible={false} source={source} resizeMode="stretch" style={{ width: '100%', height: '100%' }}/>
+      <Image accessible={false} testID="schedule-card-incomplete-art" source={require('../../assets/schedule/images/card-off.png')}
+        resizeMode="stretch" style={[styles.cardArtwork, complete && styles.hiddenArtwork]}/>
+      <Image accessible={false} testID="schedule-card-complete-art" source={require('../../assets/schedule/images/card-on.png')}
+        resizeMode="stretch" style={[styles.cardArtwork, !complete && styles.hiddenArtwork]}/>
     </View>
     <Animated.View testID="schedule-card-dim" pointerEvents="none" collapsable={false} style={[StyleSheet.absoluteFill,{opacity}]}>
-      <Image accessible={false} source={complete?require('../../assets/schedule/images/card-on-selected.png'):require('../../assets/schedule/images/card-off-selected.png')} resizeMode="stretch" style={{width:'100%',height:'100%'}}/>
+      <Image accessible={false} source={require('../../assets/schedule/images/card-off-selected.png')}
+        resizeMode="stretch" style={[styles.cardArtwork, complete && styles.hiddenArtwork]}/>
+      <Image accessible={false} source={require('../../assets/schedule/images/card-on-selected.png')}
+        resizeMode="stretch" style={[styles.cardArtwork, !complete && styles.hiddenArtwork]}/>
     </Animated.View>
     {children}
   </Animated.View>;
 }
 const toastMessages={registration:'일정을 추가했어요',deletion:'삭제되었어요',completion:'일정을 완료했어요'} as const;
 const styles=StyleSheet.create({
+  cardArtwork:{position:'absolute',top:0,left:0,width:'100%',height:'100%'},hiddenArtwork:{opacity:0},
   content:{paddingHorizontal:22,paddingTop:50,paddingBottom:108},heading:{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8},title:{fontSize:30,lineHeight:42,transform:[{translateY:-2}],fontWeight:'700',color:'#111'},
   date:{fontSize:16,lineHeight:24,color:'#858585',fontWeight:'600',textAlign:'center',marginTop:42},add:{flexDirection:'row',alignItems:'center',gap:5,minHeight:40,marginTop:16,marginBottom:21,marginHorizontal:6},plus:{width:40,height:40,borderRadius:20,backgroundColor:'#FFFFFFDD',justifyContent:'center',alignItems:'center',boxShadow:'0px 1px 6px #4EA67422'},addText:{fontSize:18,lineHeight:22,color:'#4EA674'},
   card:{aspectRatio:316/98,marginBottom:0,flexDirection:'row',alignItems:'center',paddingHorizontal:18},checkTouch:{minWidth:54,minHeight:54,alignItems:'center',justifyContent:'center'},check:{width:34,height:34,borderRadius:17,backgroundColor:'white',borderWidth:1.5,borderColor:'#4EA674',alignItems:'center',justifyContent:'center'},complete:{backgroundColor:'transparent',borderWidth:0},tick:{fontSize:26,color:'white',fontWeight:'700',lineHeight:32},

@@ -2,21 +2,18 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { HomeIcon, type IconName } from './HomeIcon';
 import { NavigationActiveArtwork } from './NavigationActiveArtwork';
 import { HomeText } from './HomeText';
-export function HomeButton({ icon, label, selected = false, navigationTab = false, onPress }: { icon: IconName; label: string; selected?: boolean; navigationTab?: boolean; onPress?: () => void }) {
+export function HomeButton({ icon, label, selected = false, navigationTab = false, navigationScale = 1, onPress }: { icon: IconName; label: string; selected?: boolean; navigationTab?: boolean; navigationScale?: number; onPress?: () => void }) {
   const home = icon === 'home';
   const active = navigationTab && selected;
   const alignment = navigationTab ? navigationIconAlignment[icon as NavigationIcon] : undefined;
-  const glyphStyle = alignment ? { transform: [
-    { translateX: alignment.x },
-    { translateY: alignment.y },
-    { scale: alignment.scale },
-  ] } : undefined;
-  return <Pressable accessibilityRole={navigationTab ? 'tab' : 'button'} accessibilityLabel={label} aria-selected={navigationTab ? selected : undefined} accessibilityState={{ selected, disabled: !onPress }} disabled={!onPress} onPress={onPress} style={[styles.button,navigationTab&&styles.navigationButton]}>
-    <View style={[styles.circle, active && styles.active]}>
-      {active && <NavigationActiveArtwork/>}
-      <View pointerEvents="none" style={glyphStyle}><HomeIcon name={icon} tint={active ? '#FFFFFF' : home ? '#4EA674' : undefined}/></View>
+  const scale = navigationScale;
+  const glyphStyle = alignment ? { left: alignment.x * scale, top: alignment.y * scale } : undefined;
+  return <Pressable accessibilityRole={navigationTab ? 'tab' : 'button'} accessibilityLabel={label} aria-selected={navigationTab ? selected : undefined} accessibilityState={{ selected, disabled: !onPress }} disabled={!onPress} onPress={onPress} style={[styles.button, navigationTab && { width: 48 * scale, minHeight: 48 * scale, height: 70 * scale, flexShrink: 0 }]}>
+    <View style={[styles.circle, navigationTab && { width: 48 * scale, height: 48 * scale, borderRadius: 24 * scale }, active && styles.active]}>
+      {active && <NavigationActiveArtwork scale={scale}/>}
+      <View pointerEvents="none" style={glyphStyle}><HomeIcon name={icon} artworkScale={(alignment?.scale ?? 1) * scale} tint={active ? '#FFFFFF' : home ? '#4EA674' : undefined}/></View>
     </View>
-    {icon !== 'settings' && <HomeText style={[styles.label,navigationTab&&styles.navigationLabel,active&&styles.activeLabel]}>{label}</HomeText>}
+    {icon !== 'settings' && <HomeText style={[styles.label,navigationTab && [styles.navigationLabel, { width: 48 * scale, height: 17 * scale, lineHeight: 17 * scale, fontSize: 12 * scale, marginTop: 5 * scale }],active&&styles.activeLabel]}>{label}</HomeText>}
   </Pressable>;
 }
 type NavigationIcon = 'alarm' | 'home' | 'calendar';
@@ -29,8 +26,7 @@ const navigationIconAlignment: Record<NavigationIcon, { x: number; y: number; sc
 };
 const styles = StyleSheet.create({
   button: { width: 48, minHeight: 48, alignItems: 'center' },
-  navigationButton: { height:70,flexShrink:0,overflow:'visible' },
-  navigationLabel: { width:48,height:17,lineHeight:17,textAlign:'center',includeFontPadding:false },
+  navigationLabel: { textAlign:'center',includeFontPadding:false },
   circle: { width: 48, height: 48, flexShrink:0,overflow:'visible', borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.88)', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 2px 6px rgba(20,70,40,0.08)' },
   active: { backgroundColor: 'transparent', boxShadow: 'none' },
   label: { fontSize: 12, color: '#737373', marginTop: 5 },
