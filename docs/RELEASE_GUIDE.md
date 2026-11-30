@@ -110,6 +110,17 @@ cd capacitor-android
 
 Windows에서는 `gradlew.bat`와 해당 셸의 보안 입력을 사용한다. 출력은 `app/build/outputs/apk/release/`의 APK와 `app/build/outputs/bundle/release/app-release.aab`다. 로컬 설치는 서명된 APK로 검증하고 Play Console에는 서명된 AAB를 올린다. 현재 코드의 패키지명은 `com.allitcare.android`, target SDK는 36이다. Android Studio의 **Generate Signed Bundle / APK**에서도 팀 키를 선택할 수 있다. [Android 서명 공식 문서](https://developer.android.com/studio/publish/app-signing) · [Google Play target API](https://support.google.com/googleplay/android-developer/answer/11926878)
 
+### GitHub Actions에서 AAB 만들기
+
+`aab파일` 브랜치에 푸시하면 **Build Android APK and App Bundle**이 개발용 APK와 서명 전 AAB를 빌드한다. APK 서명과 AAB 구조를 검사하고 두 파일에 같은 웹 자산이 들어 있는지 확인한다. 두 산출물은 해당 실행의 **Artifacts**에서 7일간 받을 수 있다. `allit-development-unsigned-aab`는 빌드 검증에 사용한다.
+
+Play 제출용 CI 빌드를 활성화하려면 저장소 관리자가 GitHub Actions의 `android-aab-release` 환경을 만들고 허용 브랜치를 `aab파일`로 제한한다.
+
+- 환경 변수에 운영 프로젝트의 `ALLIT_RELEASE_SUPABASE_URL`과 `ALLIT_RELEASE_SUPABASE_PUBLISHABLE_KEY`, 그리고 4절의 사이트·날씨·개인정보 변수를 설정한다.
+- 환경 시크릿에 팀 업로드 키스토어를 Base64로 인코딩한 `ALLIT_ANDROID_KEYSTORE_BASE64`와 `ALLIT_ANDROID_KEYSTORE_PASSWORD`, `ALLIT_ANDROID_KEY_ALIAS`, `ALLIT_ANDROID_KEY_PASSWORD`를 등록한다. 키스토어와 비밀번호는 Git에 추가하지 않는다.
+- 기존 앱을 업데이트할 때는 환경 변수 `ALLIT_ANDROID_VERSION_CODE`와 `ALLIT_ANDROID_VERSION_NAME`을 팀이 정한 출시 버전으로 설정한다. 미설정 시 Gradle 기본값은 `1`, `1.0`이다.
+- 저장소 Actions 변수 `ALLIT_ANDROID_RELEASE_ENABLED`를 `true`로 설정한 뒤 `aab파일`의 빌드를 다시 실행하거나 새 커밋을 푸시한다. 서명과 구조 검사에 통과하면 **Artifacts**의 `allit-play-release-aab`에서 `allit-play-release.aab`를 받아 Play Console 내부 테스트 트랙에 올릴 수 있다.
+
 ## 7. 실제 환경 검증
 
 - 팀의 Google·카카오 시험 계정으로 각각 처음 로그인하고 Android 복귀를 확인한다. 이메일 권한이 없는 카카오 로그인, 프로필 생성·저장, 앱 재실행 후 세션 복구를 확인한다.

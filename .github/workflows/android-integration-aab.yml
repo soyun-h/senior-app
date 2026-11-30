@@ -1,0 +1,227 @@
+name: Build Android APK and App Bundle
+
+on:
+  push:
+    branches:
+      - aab파일
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: src/weather-schedule-app
+
+env:
+  EXPO_NO_DOTENV: '1'
+  EXPO_NO_TELEMETRY: '1'
+  DEVELOPMENT_PROJECT_REF: cssoqcwmtpxmolzpptku
+  BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+
+jobs:
+  verify-android:
+    if: github.ref == 'refs/heads/aab파일'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      ALLIT_ANDROID_MODE: local
+      EXPO_PUBLIC_ALLIT_ACCOUNT_REQUIRED: '1'
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: |
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" \
+            'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Verify development Supabase and OAuth configuration
+        run: |
+          node --input-type=module <<'JS'
+          import deployment from './scripts/deployment-config.cjs';
+          const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+          const { ref, origin } = deployment.supabaseConfig(process.env.EXPO_PUBLIC_SUPABASE_URL, key);
+          if (ref !== process.env.DEVELOPMENT_PROJECT_REF) throw new Error('Expected the approved development project.');
+          const response = await fetch(new URL('/auth/v1/settings', origin), {
+            headers: { apikey: key },
+            redirect: 'error',
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!response.ok) throw new Error('Development Supabase Auth rejected the configuration.');
+          const { external } = await response.json();
+          if (external?.google !== true || external?.kakao !== true) {
+            throw new Error('Enable Google and Kakao on the development project.');
+          }
+          JS
+      - run: npm ci
+      - name: Embed the same Capacitor web assets for both builds
+        run: npm run android:sync
+      - name: Build the development APK and unsigned release-variant AAB
+        working-directory: src/weather-schedule-app/capacitor-android
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='com.allitcare.android.debug'" "$RUNNER_TEMP/apk-badging.txt"
+          cp "$apk" "$RUNNER_TEMP/allit-development-debug.apk"
+          cp "$bundle" "$RUNNER_TEMP/allit-development-unsigned.aab"
+      - name: Validate the AAB structure and manifest
+        run: |
+          tool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$tool"
+          printf '%s  %s\n' "$BUNDLETOOL_SHA256" "$tool" | sha256sum --check
+          bundle="$RUNNER_TEMP/allit-development-unsigned.aab"
+          java -jar "$tool" validate --bundle="$bundle"
+          java -jar "$tool" dump manifest --bundle="$bundle" > "$RUNNER_TEMP/bundle-manifest.xml"
+      - name: Check the package, version and embedded assets
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from zipfile import ZipFile
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          manifest = ElementTree.parse(temp / "bundle-manifest.xml").getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          expected = {"package": "com.allitcare.android", android + "versionCode": "1",
+                      android + "versionName": "1.0"}
+          for attr, value in expected.items():
+              if manifest.get(attr) != value:
+                  raise SystemExit(f"Unexpected App Bundle manifest value for {attr}")
+          with ZipFile(temp / "allit-development-debug.apk") as apk, \
+               ZipFile(temp / "allit-development-unsigned.aab") as bundle:
+              assets = {name for name in apk.namelist()
+                        if name.startswith("assets/public/") and not name.endswith("/")}
+              bundled_assets = {name.removeprefix("base/") for name in bundle.namelist()
+                                if name.startswith("base/assets/public/") and not name.endswith("/")}
+              if "assets/public/index.html" not in assets or assets != bundled_assets:
+                  raise SystemExit("The APK and AAB must contain the same embedded web asset paths.")
+              for name in assets | {"assets/capacitor.config.json"}:
+                  if apk.read(name) != bundle.read("base/" + name):
+                      raise SystemExit(f"The embedded asset differs between the APK and AAB: {name}")
+              server = json.loads(apk.read("assets/capacitor.config.json")).get("server", {})
+              if server.get("url") or server.get("hostname") != "localhost" or server.get("androidScheme") != "https":
+                  raise SystemExit("The Android builds must load the embedded web bundle at https://localhost.")
+              url = os.environ["EXPO_PUBLIC_SUPABASE_URL"].rstrip("/").encode()
+              key = os.environ["EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"].encode()
+              index = apk.read("assets/public/index.html")
+              scripts = [apk.read(name) for name in assets
+                         if name.startswith("assets/public/_expo/static/js/") and name.endswith(".js")]
+              host_pattern = rb"(?<![a-z0-9.-])(?:[a-z0-9-]+\.)+supabase\.co(?![a-z0-9.-])"
+              hosts = {host for content in [index, *scripts] for host in re.findall(host_pattern, content.lower())}
+              if (url not in index
+                      or not any(url in script for script in scripts)
+                      or not any(key in script for script in scripts)
+                      or hosts != {url.removeprefix(b"https://")}):
+                  raise SystemExit("The approved development Supabase settings are missing from the embedded assets.")
+          PY
+      - name: Upload the verified debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: allit-development-debug-apk
+          path: ${{ runner.temp }}/allit-development-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Upload the verified unsigned AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: allit-development-unsigned-aab
+          path: ${{ runner.temp }}/allit-development-unsigned.aab
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  build-play-aab:
+    needs: verify-android
+    if: vars.ALLIT_ANDROID_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: android-aab-release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: |
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" \
+            'platform-tools' 'platforms;android-36' 'build-tools;35.0.0'
+      - run: npm ci
+      - name: Embed the release web assets in Capacitor
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.ALLIT_RELEASE_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ALLIT_RELEASE_SUPABASE_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_ALLIT_SITE_URL: ${{ vars.EXPO_PUBLIC_ALLIT_SITE_URL }}
+          EXPO_PUBLIC_WEATHER_API_URL: ${{ vars.EXPO_PUBLIC_WEATHER_API_URL }}
+          ALLIT_PUBLIC_OPERATOR: ${{ vars.ALLIT_PUBLIC_OPERATOR }}
+          ALLIT_PUBLIC_PRIVACY_EMAIL: ${{ vars.ALLIT_PUBLIC_PRIVACY_EMAIL }}
+          ALLIT_PUBLIC_RETENTION: ${{ vars.ALLIT_PUBLIC_RETENTION }}
+        run: |
+          node --input-type=module <<'JS'
+          import deployment from './scripts/deployment-config.cjs';
+          const { ref } = deployment.supabaseConfig(
+            process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+          if (ref === process.env.DEVELOPMENT_PROJECT_REF) throw new Error('Use the release Supabase project.');
+          JS
+          npm run android:sync:release
+      - name: Build and verify the bundle signed with the Play upload key
+        working-directory: src/weather-schedule-app/capacitor-android
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ALLIT_ANDROID_KEYSTORE_BASE64 }}
+          ALLIT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ALLIT_ANDROID_KEYSTORE_PASSWORD }}
+          ALLIT_ANDROID_KEY_ALIAS: ${{ secrets.ALLIT_ANDROID_KEY_ALIAS }}
+          ALLIT_ANDROID_KEY_PASSWORD: ${{ secrets.ALLIT_ANDROID_KEY_PASSWORD }}
+          ALLIT_ANDROID_VERSION_CODE: ${{ vars.ALLIT_ANDROID_VERSION_CODE }}
+          ALLIT_ANDROID_VERSION_NAME: ${{ vars.ALLIT_ANDROID_VERSION_NAME }}
+        run: |
+          : "${UPLOAD_KEYSTORE_BASE64:?Configure the team upload keystore}" \
+            "${ALLIT_ANDROID_KEYSTORE_PASSWORD:?Configure the keystore password}" \
+            "${ALLIT_ANDROID_KEY_ALIAS:?Configure the key alias}" \
+            "${ALLIT_ANDROID_KEY_PASSWORD:?Configure the key password}"
+          export ALLIT_ANDROID_KEYSTORE="$(mktemp "$RUNNER_TEMP/allit-upload.XXXXXX")"
+          trap 'rm -f -- "$ALLIT_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$ALLIT_ANDROID_KEYSTORE"
+          unset UPLOAD_KEYSTORE_BASE64
+          ./gradlew --no-daemon :app:bundleRelease
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$bundle" | grep -Fx 'jar verified.'
+          cp "$bundle" "$RUNNER_TEMP/allit-play-release.aab"
+      - name: Validate the signed AAB structure
+        run: |
+          tool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$tool"
+          printf '%s  %s\n' "$BUNDLETOOL_SHA256" "$tool" | sha256sum --check
+          java -jar "$tool" validate --bundle="$RUNNER_TEMP/allit-play-release.aab"
+      - name: Upload the Play release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: allit-play-release-aab
+          path: ${{ runner.temp }}/allit-play-release.aab
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
