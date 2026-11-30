@@ -12,7 +12,7 @@ import { android, type AlarmAction, type NativeStatus } from './src/features/and
 import { dateKeyAt, onDate, type Schedule } from './src/features/schedules/model';
 import type { BottomTabId } from './src/navigation/bottomTabs';
 import { AccountGate, useAccount } from './src/features/account/Account';
-import { BrandScreen, FirstRun, OnboardingComplete, PostLoginGate, SocialStartScreen } from './src/features/account/오느론 시작';
+import { BrandScreen, FirstRun, OnboardingComplete, SocialStartScreen } from './src/features/account/오느론 시작';
 import { cloudRequested } from './src/features/account/client';
 import { loadRecords, savePrimaryGuardian, updateRecords } from './src/features/android/careStorage';
 import type { CharacterId } from './src/features/avatar/characterTypes';
@@ -162,18 +162,20 @@ export default function App() {
 }
 
 const localFriendKey = 'allit:onboarding:friend';
+const localIdentityKey = 'allit:onboarding:identity';
 
 function LocalPreview({ onBack }: { onBack(): void }) {
   const [character, setCharacter] = useState<CharacterId>();
   const [setup, setSetup] = useState(false);
   const [notice, setNotice] = useState('');
   if (character) return <AccountApp demoCharacter={character}/>;
-  if (setup) return <PostLoginGate><FirstRun onBack={() => setSetup(false)} saveFamily={async ({ name, phone }) => {
+  if (setup) return <FirstRun onBack={() => setSetup(false)}
+    saveIdentity={identity => AsyncStorage.setItem(localIdentityKey, JSON.stringify(identity))} saveFamily={async ({ name, phone }) => {
     const { guardians } = await loadRecords();
     const id = guardians.find(guardian => guardian.phone === phone)?.id ?? `onboarding:${phone}`;
     await updateRecords(records => ({ ...records, guardians: [...records.guardians.filter(guardian => guardian.id !== id), { id, name, phone }] }));
     await savePrimaryGuardian(id);
-  }} saveCharacter={id => AsyncStorage.setItem(localFriendKey, id)} onDone={setCharacter}/></PostLoginGate>;
+  }} saveCharacter={id => AsyncStorage.setItem(localFriendKey, id)} onDone={setCharacter}/>;
   return <SocialStartScreen busy={false} onBack={() => { setNotice(''); onBack(); }} notice={notice} demo={() => setSetup(true)}
     login={() => setNotice('이 미리보기에서는 소셜 로그인이 설정되어 있지 않아요.')}/>;
 }

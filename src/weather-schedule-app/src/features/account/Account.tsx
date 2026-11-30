@@ -11,7 +11,8 @@ import { CloudSchedules, deterministicId, loadLegacySchedules } from './cloudSch
 import { CloudCare } from './cloudCare';
 import { Conversations } from './conversations';
 import { hasLegacyData, legacyProofs, type LegacyData } from './legacyData';
-import { FirstRun, PostLoginGate, SocialStartScreen } from './오느론 시작';
+import { FirstRun, SocialStartScreen } from './오느론 시작';
+import type { OnboardingIdentity } from './onboardingIdentity';
 
 type Profile = { displayName: string; preferredTitle: string; character: CharacterId; speak: boolean };
 const initialProfile: Profile = { displayName: '', preferredTitle: '', character: 'char1', speak: true };
@@ -151,10 +152,7 @@ export function AccountGate({ children, onBack }: { children: ReactNode; onBack(
     {scopeFailed ? <><Text accessibilityRole="alert" style={styles.text}>{notice}</Text>
       <AccountButton title="다시 시도" onPress={() => setRetryScope(value => value + 1)}/></> : <ActivityIndicator accessibilityLabel="로그인 상태 확인 중"/>}
   </Frame>;
-  if (session && id) {
-    const signedIn = <SignedIn key={id} session={session} onSignOut={afterSignOut}>{children}</SignedIn>;
-    return externalDelete ? signedIn : <PostLoginGate key={id}>{signedIn}</PostLoginGate>;
-  }
+  if (session && id) return <SignedIn key={id} session={session} onSignOut={afterSignOut}>{children}</SignedIn>;
   if (!externalDelete && !session) return <SocialStartScreen busy={busy} waiting={waiting} notice={notice}
     login={provider => void login(provider)} onBack={onBack} cancel={() => void cancel()} privacy={privacyLink}/>;
   return <Frame title={externalDelete ? '계정 및 데이터 삭제' : '올잇 시작하기'}>
@@ -183,6 +181,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   const [profile, setProfile] = useState(initialProfile);
   const [profileStatus, setProfileStatus] = useState<'loading' | 'setup' | 'complete' | 'error'>('loading');
   const [profileRetry, setProfileRetry] = useState(0);
+  const [initialIdentity, setInitialIdentity] = useState<OnboardingIdentity>();
   const [legacyData, setLegacyData] = useState<LegacyData>();
   const [showLegacy, setShowLegacy] = useState(false);
   const [showLegacyResult, setShowLegacyResult] = useState(false);
@@ -219,7 +218,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
         client.from('user_settings').upsert({ user_id: id }, { onConflict: 'user_id', ignoreDuplicates: true }),
       ]);
       const [p, s] = await Promise.all([
-        client.from('profiles').select('display_name,preferred_title,selected_character_id,onboarding_completed_at').eq('user_id', id).maybeSingle(),
+        client.from('profiles').select('display_name,preferred_title,selected_character_id,onboarding_completed_at,birth_date').eq('user_id', id).maybeSingle(),
         client.from('user_settings').select('speak_replies').eq('user_id', id).maybeSingle(),
       ]);
       if (!live) return;
@@ -231,6 +230,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
         character: p.data.selected_character_id as CharacterId, speak: s.data?.speak_replies ?? record?.speak ?? true };
       const onboardingComplete = !!p.data.onboarding_completed_at;
       setProfile(value);
+      if (!onboardingComplete && p.data.birth_date) setInitialIdentity({ name: value.displayName, birthDate: p.data.birth_date });
       setProfileStatus(onboardingComplete ? 'complete' : 'setup');
       await browserStore.setItem(profileKey, JSON.stringify({ ...value, onboardingComplete })).catch(() => {});
     };
@@ -277,6 +277,13 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     await cancelSocialLogin();
     onSignOut(true);
   }
+  async function saveIdentity({ name, birthDate }: OnboardingIdentity) {
+    const result = await client.from('profiles').update({ display_name: name, birth_date: birthDate })
+      .eq('user_id', id).select('display_name').single();
+    if (result.error) throw new Error(readableCloudError(result.error, '이름과 생년월일을 저장하지 못했어요. 다시 시도해 주세요.'));
+    setProfile(current => ({ ...current, displayName: result.data.display_name }));
+  }
+
   async function saveProfile(value: Profile) {
     const result = await client.rpc('allit_save_profile', { name: value.displayName.trim(), title: value.preferredTitle.trim(),
       selected_character: value.character, speak: value.speak });
@@ -330,7 +337,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     <AccountButton title="로그아웃" onPress={() => void signOut().catch(error => setNotice(error.message))}/>
     {!!notice && <Text accessibilityRole="alert" style={styles.text}>{notice}</Text>}
   </Frame>;
-  if (profileStatus === 'setup') return <FirstRun onBack={signOut} saveFamily={async ({ name, phone }) => {
+  if (profileStatus === 'setup') return <FirstRun onBack={signOut} initialIdentity={initialIdentity} saveIdentity={saveIdentity} saveFamily={async ({ name, phone }) => {
     const existing = await client.from('guardians').select('id').eq('user_id', id).eq('phone_number', phone).maybeSingle();
     if (existing.error) throw new Error('연락처를 확인하지 못했어요. 다시 시도해 주세요.');
     const contactId = existing.data?.id ?? await deterministicId(id, `onboarding-guardian:${phone}`);
