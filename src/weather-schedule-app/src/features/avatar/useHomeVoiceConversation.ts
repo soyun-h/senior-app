@@ -24,7 +24,6 @@ export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio:
   callbacks.current = { stopHomeAudio, onInput, answer };
   const typed = useRef<AbortController | null>(null);
   const session = useRef<ReturnType<NonNullable<typeof conversations>['open']> | undefined>(undefined);
-  const writes = useRef(Promise.resolve());
 
   useEffect(() => {
     return () => {
@@ -33,7 +32,7 @@ export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio:
       const current = session.current;
       session.current = undefined;
       if (current && conversations) {
-        void writes.current.then(() => conversations.close(current)).then(() => conversations.flush()).catch(() => {});
+        void conversations.close(current).then(() => conversations.flush()).catch(() => {});
       }
     };
   }, [character.id, conversations]);
@@ -44,11 +43,11 @@ export function useHomeVoiceConversation(character: CharacterDef, stopHomeAudio:
     setText(reply);
     setAnswerRevision(value => value + 1);
     setSpeech(undefined);
-    if (conversations) {
+    if (conversations && !signal.aborted) {
       const current = session.current ??= conversations.open(character.id);
-      writes.current = writes.current.then(async () => {
-        await conversations.record(current, newId(), utterance, reply);
-        account?.retry();
+      void conversations.record(current, newId(), utterance, reply).then(recorded => {
+        if (recorded) void account?.retry();
+        else if (session.current === current) session.current = undefined;
       }).catch(() => { if (!signal.aborted) setRecordError(true); });
     }
     if (reply && account?.profile.speak !== false) {

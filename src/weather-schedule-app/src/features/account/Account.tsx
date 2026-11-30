@@ -77,7 +77,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         await android?.accountScope({});
         if (result.error?.code === 'user_not_found') {
           const id = current.user.id;
-          await Promise.allSettled([android?.purgeAccountFiles({ id }), clearPrimaryGuardian(id, cloudOrigin), ...['schedules', 'care', 'conversations', 'profile']
+          await Promise.allSettled([android?.purgeAccountFiles({ id }), clearPrimaryGuardian(id, cloudOrigin), ...['schedules', 'care', 'conversations', 'conversations:v2', 'profile']
             .map(key => browserStore.removeItem(`${key}:${id}`))]);
         }
         if (mounted) setSession(null);
@@ -250,9 +250,9 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     return () => { live = false; };
   }, [legacyPromptKey]);
 
-  async function clearLocal() {
+  async function clearLocal(accountDeleted = false) {
     await android?.accountScope({});
-    await Promise.all([schedules.clear(), care.clear(), conversations.clear(), browserStore.removeItem(profileKey), android?.purgeAccountFiles({ id })]);
+    await Promise.all([schedules.clear(), care.clear(), conversations.clear({ accountDeleted }), browserStore.removeItem(profileKey), android?.purgeAccountFiles({ id })]);
   }
   async function signOut() {
     await Promise.allSettled([schedules.list(), retry()]);
@@ -265,7 +265,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   async function remove() {
     const result = await client.functions.invoke<{ deleted: boolean }>('delete-account', { body: {} });
     if (result.error || !result.data?.deleted) throw new Error('계정 삭제를 완료하지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
-    await clearLocal();
+    await clearLocal(true);
     await clearPrimaryGuardian(id, cloudOrigin);
     await browserStore.removeItem(legacyPromptKey);
     await client.auth.signOut({ scope: 'local' }).catch(() => {});
