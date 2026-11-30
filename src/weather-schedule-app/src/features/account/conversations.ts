@@ -1,104 +1,56 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CharacterId } from '../avatar/characterTypes';
 import { browserStore, newId } from './client';
-import { canSyncMessage, noMemoryConsent, resolveMemoryConsent, type ReadMemoryConsent } from './conversationMemoryPolicy';
+import type { ConversationMessage, ConversationRpc } from './conversationRpc';
 
-type Message = { conversation_id: string; turn_id: string; role: 'user' | 'assistant'; content: string; created_at: string };
-type Conversation = { id: string; character_id: CharacterId; started_at: string; ended_at?: string };
-type SessionHandle = Conversation & { accountId: string };
-type PendingSession = { accountId: string; generation: string; session: Conversation; messages: Message[] };
-type Pending = PendingSession[];
+type SessionHandle = Readonly<{ id: string; character: CharacterId; accountId: string }>;
+type SessionState = { generation?: string; turns: Map<string, Promise<boolean>>; completed: Set<string> };
 
 export class Conversations {
-  private queue: Promise<unknown> = Promise.resolve();
-  private readonly key: string;
-  private readonly legacyKey: string;
-  private readonly generations = new WeakMap<SessionHandle, string>();
+  private readonly sessions = new WeakMap<SessionHandle, SessionState>();
 
   constructor(private readonly client: SupabaseClient, private readonly user: string,
-    private readonly readConsent: ReadMemoryConsent = noMemoryConsent) {
-    this.key = `conversations:v2:${user}`;
-    this.legacyKey = `conversations:${user}`;
-  }
-  private async load(): Promise<Pending> {
-    const raw = await browserStore.getItem(this.key);
-    return raw ? JSON.parse(raw) as Pending : [];
-  }
-  private serial<T>(work: () => Promise<T>) {
-    const run = this.queue.then(work);
-    this.queue = run.catch(() => {});
-    return run;
-  }
-  private save(pending: Pending) { return browserStore.setItem(this.key, JSON.stringify(pending)); }
-  private async generation() {
-    const consent = await resolveMemoryConsent(this.readConsent, this.user);
-    return consent.state === 'confirmed' ? consent.generation : undefined;
-  }
+    private readonly rpc?: ConversationRpc) {}
 
   open(character: CharacterId): SessionHandle {
-    return { id: newId(), character_id: character, started_at: new Date().toISOString(), accountId: this.user };
+    const handle = Object.freeze({ id: newId(), character, accountId: this.user });
+    this.sessions.set(handle, { turns: new Map(), completed: new Set() });
+    return handle;
   }
 
   record(handle: SessionHandle, turn: string, user: string, reply?: string) {
-    if (handle.accountId !== this.user) return Promise.resolve(false);
-    const created_at = new Date().toISOString();
-    const decision = this.generation();
-    return this.serial(async () => {
-      const generation = await decision;
-      const previous = this.generations.get(handle);
-      if (!generation || (previous && previous !== generation) || !canSyncMessage({ created_at })) return false;
+    const session = this.sessions.get(handle);
+    const rpc = this.rpc;
+    if (!session || handle.accountId !== this.user || rpc?.accountId !== this.user) return Promise.resolve(false);
+    if (session.completed.has(turn)) return Promise.resolve(true);
+    const duplicate = session.turns.get(turn);
+    if (duplicate) return duplicate;
 
-      const { accountId, ...session } = handle;
-      const pending = await this.load();
-      let entry = pending.find(item => item.accountId === accountId && item.generation === generation && item.session.id === session.id);
-      if (!entry) { entry = { accountId, generation, session, messages: [] }; pending.push(entry); }
-      const base = { conversation_id: session.id, turn_id: turn, created_at };
-      const messages: Message[] = [{ ...base, role: 'user', content: user.trim().slice(0, 4096) }];
-      if (reply?.trim()) messages.push({ ...base, role: 'assistant', content: reply.trim().slice(0, 4096) });
-      for (const message of messages) {
-        if (message.content && !entry.messages.some(item => item.turn_id === turn && item.role === message.role)) entry.messages.push(message);
-      }
-      if (!entry.messages.length || await this.generation() !== generation) return false;
-      await this.save(pending);
-      this.generations.set(handle, generation);
-      return true;
-    });
+    const created_at = new Date().toISOString();
+    const sending = (async () => {
+      const { consent } = await rpc.lookup();
+      if (consent.state !== 'confirmed' || (session.generation && session.generation !== consent.generation) ||
+        this.sessions.get(handle) !== session) return false;
+      session.generation = consent.generation;
+      const content = user.trim().slice(0, 4096);
+      if (!content) return false;
+      const batch: ConversationMessage[] = [{ turn_id: turn, role: 'user', content, created_at }];
+      if (reply?.trim()) batch.push({ turn_id: turn, role: 'assistant', content: reply.trim().slice(0, 4096), created_at });
+      const result = await rpc.save(handle, consent, batch);
+      if (result === 'failed') throw new Error('대화 기록을 저장하지 못했어요.');
+      if (result === 'saved') { session.completed.add(turn); return true; }
+      return false;
+    })();
+    // Keep only a transient result and ID, never message content or a deferred offline upload.
+    const tracked = sending.finally(() => { session.turns.delete(turn); });
+    session.turns.set(turn, tracked);
+    return tracked;
   }
 
-  close(handle: SessionHandle) { return this.serial(async () => {
-    if (handle.accountId !== this.user) return;
-    const generation = this.generations.get(handle);
-    if (!generation || await this.generation() !== generation) return;
-    const pending = await this.load();
-    const entry = pending.find(item => item.accountId === this.user && item.generation === generation && item.session.id === handle.id);
-    if (!entry || !entry.messages.some(message => canSyncMessage(message)) || await this.generation() !== generation) return;
-    entry.session.ended_at = new Date().toISOString();
-    await this.save(pending);
-  }); }
+  async close(handle: SessionHandle) { this.sessions.delete(handle); }
 
-  flush() { return this.serial(async () => {
-    const generation = await this.generation();
-    if (!generation) return;
-    const pending = await this.load();
-    for (const entry of pending) {
-      if (entry.accountId !== this.user || entry.generation !== generation) continue;
-      const eligible = () => entry.messages.filter(message => canSyncMessage(message) && message.conversation_id === entry.session.id);
-      if (!eligible().length) continue;
-      if (await this.generation() !== generation) return;
-      if (!eligible().length) continue;
-      const saved = await this.client.from('conversations').upsert({ ...entry.session, user_id: this.user }, { onConflict: 'id' });
-      if (saved.error) continue;
-      if (await this.generation() !== generation) return;
-      const messages = eligible();
-      if (!messages.length) continue;
-      const result = await this.client.from('messages').upsert(messages.map(item => ({ ...item, user_id: this.user })),
-        { onConflict: 'user_id,conversation_id,turn_id,role', ignoreDuplicates: true });
-      if (result.error || await this.generation() !== generation) continue;
-      entry.messages = entry.messages.filter(message => !messages.includes(message));
-      if (!entry.messages.length) pending.splice(pending.indexOf(entry), 1);
-      await this.save(pending);
-    }
-  }); }
+  // Kept for the account lifecycle. Neither queue is read or replayed by the RPC path.
+  async flush() {}
 
   async history(character: CharacterId, offset = 0) {
     const result = await this.client.from('conversations').select('id,character_id,started_at,ended_at').eq('user_id', this.user)
@@ -112,17 +64,12 @@ export class Conversations {
     if (result.error) throw new Error('대화 내용을 불러오지 못했어요.');
     return result.data;
   }
-  async pendingCount() {
-    const generation = await this.generation();
-    if (!generation) return 0;
-    return (await this.load()).filter(item => item.accountId === this.user && item.generation === generation &&
-      item.messages.some(message => canSyncMessage(message) && message.conversation_id === item.session.id)).length;
+  async pendingCount() { return 0; }
+
+  async clear({ accountDeleted = false } = {}) {
+    this.rpc?.invalidate();
+    // Preserve the existing explicit account lifecycle cleanup; the RPC never writes these keys.
+    await browserStore.removeItem(`conversations:v2:${this.user}`);
+    if (accountDeleted) await browserStore.removeItem(`conversations:${this.user}`);
   }
-
-  clear({ accountDeleted = false } = {}) { return this.serial(async () => {
-    await browserStore.removeItem(this.key);
-    // An ordinary logout cannot reconcile the legacy queue without a migration policy.
-    if (accountDeleted) await browserStore.removeItem(this.legacyKey);
-  }); }
-
 }
