@@ -16,3 +16,6 @@ for migration in "$root"/migrations/*.sql; do
   "$bin/psql" -X -v ON_ERROR_STOP=1 -h "$fixture" -U postgres -d postgres -f "$migration" >/dev/null
 done
 "$bin/psql" -X -v ON_ERROR_STOP=1 -h "$fixture" -U postgres -d postgres -f "$root/tests/rls.sql"
+
+"$bin/psql" -X -v ON_ERROR_STOP=1 -h "$fixture" -U postgres -d postgres -f "$root/tests/conversation-retention.sql"
+sh "$root/tests/conversation-retention-race.sh" "$bin/psql" -h "$fixture" -U postgres -d postgres
