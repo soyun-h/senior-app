@@ -261,16 +261,16 @@ export function AvatarSettings({ onBack, run, busy, notice, setNotice }: {
   });
   return <SettingsFrame title="캐릭터" onBack={onBack} busy={busy} footer={<DoneButton onPress={save} disabled={busy}/>}>
     <Notice text={notice}/>
-    <Text style={s.label}>함께할 친구</Text>
+    <Text style={s.label}>함께할 캐릭터</Text>
     <View style={s.grid}>
       {CHARACTERS.map(id => {
         const def = getCharacter(id);
         const selected = id === character;
         return <Pressable key={id} accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${def.name}, ${def.tagline}`}
           onPress={() => setCharacter(id)} style={[s.friend, selected && s.friendSelected]}>
-          <Image source={CHARACTER_IMAGES[id].profile!} style={s.friendPhoto} accessible={false}/>
+          <Image source={CHARACTER_IMAGES[id].profile!} style={s.friendPhoto} resizeMode="contain" accessible={false}/>
           <Text style={s.friendName}>{def.name}</Text>
-          <Text numberOfLines={2} style={s.friendTag}>{def.tagline}</Text>
+          <Text style={s.friendTag}>{def.tagline}</Text>
         </Pressable>;
       })}
     </View>
@@ -386,13 +386,13 @@ const s = StyleSheet.create({
   cancel: { textAlign: 'center', fontSize: 15, color: '#5F5F5F', textDecorationLine: 'underline' },
   dangerButton: { height: 48, borderRadius: 12, backgroundColor: '#C2410C', alignItems: 'center', justifyContent: 'center' },
   dangerText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  friend: { width: '47%', flexGrow: 1, padding: 10, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: 'transparent', alignItems: 'center',
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 8, rowGap: 12 },
+  friend: { width: '31%', paddingHorizontal: 6, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: 'transparent', alignItems: 'center',
     shadowColor: '#C3D7C0', shadowOpacity: 0.35, shadowRadius: 20, shadowOffset: { width: 0, height: 0 }, elevation: 3 },
   friendSelected: { borderColor: GREEN },
-  friendPhoto: { width: '100%', aspectRatio: 1, borderRadius: 14 },
-  friendName: { marginTop: 8, fontSize: 18, fontWeight: '700', color: '#000000' },
-  friendTag: { marginTop: 2, fontSize: 13, lineHeight: 17, color: '#5F5F5F', textAlign: 'center' },
+  friendPhoto: { width: '100%', maxWidth: 72, height: 72, borderRadius: 10 },
+  friendName: { marginTop: 6, fontSize: 18, fontWeight: '700', color: '#000000' },
+  friendTag: { marginTop: 2, minHeight: 34, fontSize: 13, lineHeight: 17, color: '#5F5F5F', textAlign: 'center' },
   toggleRow: { marginTop: 22, minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#E2E2E2' },
   pick: { height: 68, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: GREEN, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   pickText: { fontSize: 16, fontWeight: '700', color: GREEN },
