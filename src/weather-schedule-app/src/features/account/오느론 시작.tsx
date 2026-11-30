@@ -93,7 +93,7 @@ export function BrandScreen({ intro = false, onDone }: { intro?: boolean; onDone
     <Canvas>
       <Art source={art.intro} onReady={() => setReady(true)}/>
       <View style={rect(75, 306, 212, 139)} accessible
-        accessibilityLabel="나의 일상을 챙기는 시니어 맞춤 일정 관리 서비스, 오느른"/>
+        accessibilityLabel="오느른. 나의 일상을 챙기는 일정 관리 서비스"/>
     </Canvas>
   </Animated.View>;
 }
@@ -533,7 +533,7 @@ export function FirstRun({ onBack, initialIdentity, saveIdentity, saveFamily, sa
   const screenArt = stage === 'identity' ? (birthPart ? art.identityPicker : art.identity) :
     stage === 'friends' ? art.friends : familyReady ? art.familyReady : art.family;
   return <Canvas scrollRef={list} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
-    <View style={StyleSheet.absoluteFill} accessibilityElementsHidden={confirm}
+    <View style={StyleSheet.absoluteFill} aria-hidden={confirm} accessibilityElementsHidden={confirm}
       importantForAccessibility={confirm ? 'no-hide-descendants' : 'auto'}>
       <Art source={screenArt}/>
       <Tap label="뒤로" area={[12, 45, 55, 55]} onPress={back} disabled={busy}/>
@@ -577,10 +577,8 @@ export function FirstRun({ onBack, initialIdentity, saveIdentity, saveFamily, sa
         else { Keyboard.dismiss(); list.current?.scrollTo({ y: 0, animated: false }); setError(''); setConfirm(true); }
       }}/>}
     </View>
-    {confirm && <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.scrim]}>
-      <View pointerEvents="none" style={[rect(19, 265, 322, 253), styles.clipped]}>
-        <Art source={art.confirm} x={-19} y={-265}/>
-      </View>
+    {confirm && <View role="dialog" aria-modal accessibilityViewIsModal style={StyleSheet.absoluteFill}>
+      <Art source={art.confirm}/>
       <Text allowFontScaling={false} style={styles.dialogPhone}>{phone}</Text>
       <Text accessibilityLabel="해당 연락처로 등록할까요?" style={rect(70, 397, 220, 22)}/>
       <Tap label="취소" area={[46, 452, 127, 40]} disabled={busy} onPress={back}/>
@@ -613,8 +611,6 @@ const styles = StyleSheet.create({
   birthRow: { height: BIRTH_ROW, alignItems: 'center', justifyContent: 'center' },
   birthNumber: { fontSize: 45, color: '#000', fontWeight: '500', includeFontPadding: false },
   paper: { backgroundColor: '#fff' },
-  clipped: { overflow: 'hidden' },
-  scrim: { backgroundColor: '#0006' },
   dialogPhone: { ...rect(69, 360, 222, 35), textAlign: 'center', lineHeight: 35, includeFontPadding: false,
     backgroundColor: '#fff', color: '#00383d', fontSize: 20, fontWeight: '700' },
   progressViewport: { ...rect(0, 0, WIDTH, 729), overflow: 'hidden', backgroundColor: '#fdfdfd' },
