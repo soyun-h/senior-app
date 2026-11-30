@@ -8,7 +8,7 @@ const permissions = [
   { icon: 'camera', title: '카메라 접근 권한', description: '사진 인증 시 사진 촬영' },
 ] as const;
 
-export function AccessPermissionDialog({ onConfirm }: { onConfirm: () => void }) {
+export function AccessPermissionDialog({ onConfirm, busy = false }: { onConfirm: () => void; busy?: boolean }) {
   return <OnboardingFrame kind="permissions">
     <View testID="access-dialog" style={styles.dialog}>
       <View style={styles.body}>
@@ -24,7 +24,7 @@ export function AccessPermissionDialog({ onConfirm }: { onConfirm: () => void })
           </View>)}
         </View>
       </View>
-      <Pressable testID="access-confirm" accessibilityRole="button" onPress={onConfirm} style={styles.confirm}>
+      <Pressable testID="access-confirm" accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={onConfirm} style={styles.confirm}>
         <Text style={styles.confirmText}>확인</Text>
       </Pressable>
     </View>
