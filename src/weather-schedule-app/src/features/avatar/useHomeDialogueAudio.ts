@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSource } from 'expo-audio';
 import { Platform } from 'react-native';
 import { android } from '../android/bridge';
+import { voiceRate, voiceVolume } from '../settings/preferences';
+import { usePreferences } from '../settings/usePreferences';
 
 /** waiting: 재생 전(웹 자동 재생이 막힌 경우 포함), speaking: 말하는 중, done: 대사 끝 */
 export type SpeechPhase = 'waiting' | 'speaking' | 'done';
@@ -10,6 +12,11 @@ export function useHomeDialogueAudio(source: AudioSource) {
   const player = useAudioPlayer(source, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [done, setDone] = useState(false);
+  // 설정 > 보기·듣기의 목소리 빠르기·크기를 녹음된 대사에 적용한다.
+  const prefs = usePreferences();
+  useEffect(() => {
+    try { player.volume = voiceVolume(prefs); player.setPlaybackRate(voiceRate(prefs)); } catch {}
+  }, [player, prefs]);
 
   useEffect(() => {
     let active = true;

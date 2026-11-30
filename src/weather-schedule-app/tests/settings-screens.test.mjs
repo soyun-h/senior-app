@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { clampBirthDay, dayValues, loginLabel, MONTH_VALUES, yearValues } from '../src/features/settings/settingsFlow.ts';
+import { DEFAULT_PREFERENCES, parsePreferences, scaled, voiceRate, voiceVolume } from '../src/features/settings/preferences.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -34,4 +35,26 @@ test('the settings menu keeps every existing function (team rule 3)', () => {
   // 화면 글자에서 '말벗'·'아바타'는 모두 '캐릭터'로 바뀌었다.
   assert.doesNotMatch(care, /label: '말벗'/);
   assert.doesNotMatch(screens, /말벗|아바타/);
+});
+
+test('display preferences are read safely and change sizes and voice', () => {
+  assert.deepEqual(parsePreferences(null), DEFAULT_PREFERENCES);
+  assert.deepEqual(parsePreferences('not json'), DEFAULT_PREFERENCES);
+  assert.deepEqual(parsePreferences('{"textSize":"huge","voiceSpeed":"slow"}'), { ...DEFAULT_PREFERENCES, voiceSpeed: 'slow' });
+  const big = parsePreferences('{"textSize":"xlarge","voiceSpeed":"slow","voiceVolume":"low"}');
+  assert.equal(scaled(17, DEFAULT_PREFERENCES), 17);
+  assert.equal(scaled(17, big), 22);
+  assert.ok(voiceRate(big) < 1);
+  assert.ok(voiceVolume(big) < 1);
+});
+
+test('display settings page is reachable from the settings menu', () => {
+  const care = read('src/screens/AndroidCareScreen.tsx');
+  const screens = read('src/features/settings/SettingsScreens.tsx');
+  const app = read('App.tsx');
+  assert.match(screens, /label="보기·듣기"/);
+  assert.match(care, /page === 'display'\) return <DisplaySettings/);
+  assert.match(app, /screen === 'display'/);
+  assert.match(read('src/features/avatar/useHomeDialogueAudio.ts'), /setPlaybackRate\(voiceRate/);
+  assert.match(read('src/components/home/CharacterDialogue.tsx'), /scaled\(17, prefs\)/);
 });

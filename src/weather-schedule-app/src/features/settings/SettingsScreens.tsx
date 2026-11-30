@@ -1,21 +1,25 @@
 /*
- * 설정 화면 (피그마 12주차 '설정' 묶음: 설정 · 회원정보 · 가족정보 + 캐릭터 · 문의사항).
+ * 설정 화면 (피그마 12주차 '설정' 묶음: 설정 · 회원정보 · 가족정보 + 캐릭터 · 보기·듣기 · 문의사항).
  * 화면 모양만 이 파일에서 그리고, 저장·보호자·로그아웃 같은 기능은 기존 코드(Account.tsx, AndroidCareScreen.tsx)를 그대로 부른다.
  * 피그마에 없는 기존 기능(사진 인증 기록, 캐릭터, 알람 설정, 동기화, 개인정보 처리방침, 회원 탈퇴 등)도 지우지 않고 같은 모양으로 이어 붙였다.
  */
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
+import { useAudioPlayer } from 'expo-audio';
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ScheduleText as Text } from '../../components/schedule/ScheduleText';
 import { ScheduleAsset } from '../../components/schedule/ScheduleAsset';
 import { CHARACTER_IMAGES } from '../avatar/characterAssets';
+import { characterVoices } from '../avatar/characterVoices';
 import { getCharacter } from '../avatar/characterConfig';
 import type { CharacterId } from '../avatar/characterTypes';
 import { privacyLink, useAccount } from '../account/Account';
 import { birthDateFields, parseBirthDate, type BirthDateFields } from '../account/birthDate';
 import { clampBirthDay, dayValues, MONTH_VALUES, yearValues } from './settingsFlow';
+import { scaled, TEXT_SIZES, VOICE_SPEEDS, VOICE_VOLUMES, voiceRate, voiceVolume, type Preferences } from './preferences';
+import { savePreferences, usePreferences } from './usePreferences';
 
 export const SUPPORT_EMAIL = 'aitkdydwk2026@gmail.com';
 const GREEN = '#4EA674';
@@ -86,11 +90,12 @@ function Chevron() {
 
 /** 설정 목록 한 줄: 글자 + 오른쪽 화살표, 아래 구분선 */
 export function MenuRow({ label, detail, onPress, disabled, danger }: { label: string; detail?: string; onPress(): void; disabled?: boolean; danger?: boolean }) {
+  const prefs = usePreferences();
   return <Pressable accessibilityRole="button" accessibilityLabel={detail ? `${label}, ${detail}` : label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.row, pressed && { backgroundColor: '#F4FAF3' }, disabled && { opacity: 0.45 }]}>
     <View style={{ flex: 1 }}>
-      <Text style={[s.rowText, danger && { color: '#C2410C' }]}>{label}</Text>
-      {!!detail && <Text style={s.rowDetail}>{detail}</Text>}
+      <Text style={[s.rowText, { fontSize: scaled(16, prefs), lineHeight: scaled(20, prefs) }, danger && { color: '#C2410C' }]}>{label}</Text>
+      {!!detail && <Text style={[s.rowDetail, { fontSize: scaled(14, prefs), lineHeight: scaled(18, prefs) }]}>{detail}</Text>}
     </View>
     <Chevron/>
   </Pressable>;
@@ -101,7 +106,8 @@ export function SectionLabel({ children }: { children: string }) {
 }
 
 export function Notice({ text }: { text: string }) {
-  return text ? <Text accessibilityRole="alert" style={s.notice}>{text}</Text> : null;
+  const prefs = usePreferences();
+  return text ? <Text accessibilityRole="alert" style={[s.notice, { fontSize: scaled(15, prefs), lineHeight: scaled(22, prefs) }]}>{text}</Text> : null;
 }
 
 /* ---------- 설정 첫 화면 ---------- */
@@ -109,7 +115,7 @@ export function Notice({ text }: { text: string }) {
 export interface MenuItem { label: string; detail?: string; onPress(): void; disabled?: boolean }
 
 export function SettingsMenu({ onBack, open, extra, notice, busy, loginLabel, onLogout }: {
-  onBack(): void; open(page: 'account' | 'avatar' | 'guardians' | 'inquiry'): void;
+  onBack(): void; open(page: 'account' | 'avatar' | 'display' | 'guardians' | 'inquiry'): void;
   /** 피그마에 없는 기존 기능(사진 인증 기록, 캐릭터, 알람 설정 등) */
   extra: MenuItem[]; notice: string; busy: boolean;
   /** 예: '카카오 로그인'. 로그인하지 않은 체험 모드면 undefined */
@@ -124,6 +130,7 @@ export function SettingsMenu({ onBack, open, extra, notice, busy, loginLabel, on
     <Notice text={notice}/>
     <MenuRow label="회원정보" onPress={() => open('account')}/>
     <MenuRow label="캐릭터" onPress={() => open('avatar')}/>
+    <MenuRow label="보기·듣기" onPress={() => open('display')}/>
     <MenuRow label="가족정보" onPress={() => open('guardians')}/>
     <MenuRow label="문의사항" onPress={() => open('inquiry')}/>
     {extra.length > 0 && <SectionLabel>그 밖의 기능</SectionLabel>}
@@ -282,6 +289,69 @@ export function AvatarSettings({ onBack, run, busy, notice, setNotice }: {
   </SettingsFrame>;
 }
 
+/* ---------- 보기·듣기 (글자 크기 · 캐릭터 목소리) ---------- */
+
+function Choice({ label, selected, onPress, children }: { label: string; selected: boolean; onPress(): void; children?: ReactNode }) {
+  return <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={label} onPress={onPress}
+    style={({ pressed }) => [s.choice, selected && s.choiceSelected, pressed && { opacity: 0.85 }]}>
+    {children}
+    <Text style={[s.choiceText, selected && s.choiceTextSelected]}>{label}</Text>
+  </Pressable>;
+}
+
+/** 이 휴대폰에만 저장한다. 로그인하지 않아도 쓸 수 있다. */
+export function DisplaySettings({ onBack }: { onBack(): void }) {
+  const saved = usePreferences();
+  const [draft, setDraft] = useState<Preferences>(saved);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDraft(saved); }, [saved]);
+  const character = getCharacter(useAccount()?.profile.character);
+  const player = useAudioPlayer(characterVoices[character.id].greeting);
+  const update = (patch: Partial<Preferences>) => { setNotice(''); setDraft({ ...draft, ...patch }); };
+  const listen = () => {
+    try {
+      player.volume = voiceVolume(draft);
+      player.setPlaybackRate(voiceRate(draft));
+      void player.seekTo(0).then(() => player.play()).catch(() => setNotice('목소리를 재생하지 못했어요.'));
+    } catch { setNotice('목소리를 재생하지 못했어요.'); }
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await savePreferences(draft);
+      setNotice('저장했어요. 홈 화면 대사와 캐릭터 목소리에 바로 적용돼요.');
+    } catch { setNotice('저장하지 못했어요. 다시 눌러 주세요.'); }
+    finally { setBusy(false); }
+  };
+  return <SettingsFrame title="보기·듣기" onBack={onBack} busy={busy} footer={<DoneButton onPress={() => void save()} disabled={busy}/>}>
+    <Notice text={notice}/>
+    <Text style={s.label}>글자 크기</Text>
+    <View accessibilityRole="radiogroup" style={s.choices}>
+      {TEXT_SIZES.map(size => <Choice key={size.value} label={size.label} selected={draft.textSize === size.value} onPress={() => update({ textSize: size.value })}>
+        <Text style={[s.choiceSample, { fontSize: Math.round(22 * size.scale), lineHeight: Math.round(30 * size.scale) }]}>가</Text>
+      </Choice>)}
+    </View>
+    <View style={s.card}>
+      <Text style={s.previewLabel}>미리 보기</Text>
+      <Text style={[s.cardText, { fontSize: scaled(17, draft), lineHeight: scaled(25, draft) }]}>오늘 오후 2시에 약 드실 시간이에요. 잊지 마세요!</Text>
+    </View>
+    <Text style={s.label}>캐릭터 목소리 빠르기</Text>
+    <View accessibilityRole="radiogroup" style={s.choices}>
+      {VOICE_SPEEDS.map(speed => <Choice key={speed.value} label={speed.label} selected={draft.voiceSpeed === speed.value} onPress={() => update({ voiceSpeed: speed.value })}/>)}
+    </View>
+    <Text style={s.label}>캐릭터 목소리 크기</Text>
+    <View accessibilityRole="radiogroup" style={s.choices}>
+      {VOICE_VOLUMES.map(volume => <Choice key={volume.value} label={volume.label} selected={draft.voiceVolume === volume.value} onPress={() => update({ voiceVolume: volume.value })}/>)}
+    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${character.name} 목소리 들어 보기`} onPress={listen}
+      style={({ pressed }) => [s.listen, pressed && { opacity: 0.85 }]}>
+      <Text style={s.listenText}>{`${character.name} 목소리 들어 보기`}</Text>
+    </Pressable>
+    <Text style={s.hint}>휴대폰 전체 소리는 옆의 음량 버튼으로 조절해요.</Text>
+  </SettingsFrame>;
+}
+
 /* ---------- 가족정보 ---------- */
 
 export interface Contact { id: string; name: string; phone: string }
@@ -403,4 +473,15 @@ const s = StyleSheet.create({
   contactName: { fontSize: 18, fontWeight: '700', color: '#000000' },
   contactPhone: { marginTop: 2, fontSize: 14, color: '#5F5F5F' },
   primaryLink: { marginTop: 4, fontSize: 14, color: GREEN, textDecorationLine: 'underline' },
+  choices: { flexDirection: 'row', gap: 10 },
+  choice: { flex: 1, minHeight: 56, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 6, paddingVertical: 10, shadowColor: '#C3D7C0', shadowOpacity: 0.35, shadowRadius: 20, shadowOffset: { width: 0, height: 0 }, elevation: 3 },
+  choiceSelected: { borderColor: GREEN, backgroundColor: '#F4FAF3' },
+  choiceSample: { fontWeight: '700', color: '#000000' },
+  choiceText: { fontSize: 16, fontWeight: '600', color: '#5F5F5F' },
+  choiceTextSelected: { color: GREEN, fontWeight: '700' },
+  previewLabel: { fontSize: 14, fontWeight: '600', color: '#5F5F5F' },
+  listen: { marginTop: 24, height: 52, borderRadius: 26, borderWidth: 1.5, borderColor: GREEN, alignItems: 'center', justifyContent: 'center' },
+  listenText: { fontSize: 16, fontWeight: '700', color: GREEN },
+  hint: { marginTop: 12, textAlign: 'center', fontSize: 14, lineHeight: 20, color: '#5F5F5F' },
 });
