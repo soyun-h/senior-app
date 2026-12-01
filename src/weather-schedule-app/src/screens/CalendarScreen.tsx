@@ -153,13 +153,13 @@ function CalendarPhoto({ proof, uri, onClose }: { proof: Proof; uri: string; onC
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 32, paddingBottom: 108, gap: 14 },
+  content: { paddingHorizontal: 20, paddingTop: 32, paddingBottom: 28, gap: 14 },
   heading: { color: '#003C40', fontSize: 27, fontWeight: '700', textAlign: 'center', marginBottom: 8 },
   date: { color: '#003C40', fontSize: 20, fontWeight: '700', marginTop: 8 },
   photoSection: { gap: 8, marginBottom: 4 },
   gallery: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   photoCard: { flexBasis: '48%', backgroundColor: '#FFFFFF', borderRadius: 12, overflow: 'hidden' },
-  thumbnailFrame: { width: '100%', aspectRatio: 1, backgroundColor: '#F0F6F1', alignItems: 'center', justifyContent: 'center' },
+  thumbnailFrame: { width: '100%', aspectRatio: 1.25, backgroundColor: '#F0F6F1', alignItems: 'center', justifyContent: 'center' },
   thumbnail: { width: '100%', height: '100%' },
   thumbnailNotice: { color: '#374E43', fontSize: 14, textAlign: 'center', padding: 8 },
   caption: { padding: 10, gap: 3 },

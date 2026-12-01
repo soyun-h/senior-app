@@ -25,7 +25,8 @@ export function BottomNavigation({ activeTab, onNavigate, enabledTabs }: BottomN
     bottom: bottomInset + lift,
     width: HOME_CANVAS_WIDTH * scale, height: 80 * scale,
   }]} accessibilityLabel="하단 내비게이션">
-    <View pointerEvents="none" style={[styles.background, { height: 66 * scale }]}/>
+    {/* 흰 바탕을 화면 맨 아래까지 잇는다(화면 비율이 360×730과 달라 생기는 아래 띠를 덮음, 문한나) */}
+    <View pointerEvents="none" style={[styles.background, { height: 66 * scale + lift + bottomInset, bottom: -(lift + bottomInset) }]}/>
     <View pointerEvents="box-none" style={[styles.items, { paddingHorizontal: 43 * scale }]}>
       {bottomTabs.map(tab => <HomeButton
         key={tab.id}
