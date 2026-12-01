@@ -210,6 +210,49 @@ function enableMouseSwipe(node: HTMLElement) {
   };
 }
 
+const FRIEND_GLOW_DURATION = 5800;
+
+function FriendBackdrop() {
+  const progress = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
+  const green = `${useId().replace(/[^\w-]/g, '')}-friend-green`;
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const orbit = Animated.loop(Animated.timing(progress, {
+      toValue: 1,
+      duration: FRIEND_GLOW_DURATION,
+      easing: Easing.linear,
+      useNativeDriver: Platform.OS !== 'web',
+      isInteraction: false,
+    }));
+    orbit.start();
+    return () => {
+      orbit.stop();
+      progress.setValue(0);
+    };
+  }, [progress, reducedMotion]);
+
+  const angle = progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  return <View pointerEvents="none" aria-hidden style={styles.friendBackdrop}>
+    <Art source={art.carousel} width={WIDTH} height={366}/>
+    <Animated.View testID="friend-background-glow"
+      style={[styles.friendGlow, { transform: [{ rotate: angle }] }]}>
+      <Svg width={460} height={460} viewBox="0 0 460 460">
+        <Defs>
+          <RadialGradient id={green} cx="37%" cy="50%" rx="41%" ry="37%">
+            <Stop offset="0" stopColor="#D9F1BE" stopOpacity={0.72}/>
+            <Stop offset="0.43" stopColor="#E1F4CD" stopOpacity={0.58}/>
+            <Stop offset="0.74" stopColor="#EEF9E5" stopOpacity={0.24}/>
+            <Stop offset="1" stopColor="#F5FBF0" stopOpacity={0}/>
+          </RadialGradient>
+        </Defs>
+        <Rect width={460} height={460} fill={`url(#${green})`}/>
+      </Svg>
+    </Animated.View>
+  </View>;
+}
+
 function Friends({ initial, selected, onSelect, onMoving }: {
   initial: number; selected: number; onSelect(index: number): void; onMoving(moving: boolean): void;
 }) {
@@ -243,7 +286,7 @@ function Friends({ initial, selected, onSelect, onMoving }: {
   }
 
   return <View style={rect(0, 244, WIDTH, 366)}>
-    <Art source={art.carousel} width={WIDTH} height={366}/>
+    <FriendBackdrop/>
     <Animated.ScrollView horizontal ref={scroll} accessibilityLabel="함께할 친구를 골라주세요"
       accessibilityHint="좌우로 밀어서 가운데에 보이는 친구를 선택하세요"
       style={webScroller} contentContainerStyle={styles.cards} contentOffset={{ x: initial * CARD_STEP, y: 0 }}
@@ -647,6 +690,8 @@ const styles = StyleSheet.create({
   progress: { ...rect(147, 379, 66, 28), textAlign: 'center', lineHeight: 25, includeFontPadding: false,
     color: '#fff', fontSize: 20, fontWeight: '700' },
   error: { color: '#8B2525', fontSize: 14, textAlign: 'center', backgroundColor: '#FFF8EE', borderRadius: 6 },
+  friendBackdrop: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  friendGlow: rect(-50, -47, 460, 460),
   cards: { paddingHorizontal: (WIDTH - CENTER_CARD_WIDTH) / 2, paddingTop: 4, height: 366 },
   cardSlot: { width: CENTER_CARD_WIDTH, height: CENTER_CARD_HEIGHT, marginRight: CARD_STEP - CENTER_CARD_WIDTH,
     alignItems: 'center', justifyContent: 'center' },
