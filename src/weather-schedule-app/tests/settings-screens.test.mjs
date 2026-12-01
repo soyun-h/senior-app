@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { clampBirthDay, dayValues, loginLabel, MONTH_VALUES, yearValues } from '../src/features/settings/settingsFlow.ts';
+import { MEMORY_TEXT, memoryConsentLink, memoryMenuDetail } from '../src/features/settings/memoryConsent.ts';
 import { DEFAULT_PREFERENCES, parsePreferences, scaled, voiceRate, voiceVolume } from '../src/features/settings/preferences.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -57,4 +58,18 @@ test('display settings page is reachable from the settings menu', () => {
   assert.match(app, /screen === 'display'/);
   assert.match(read('src/features/avatar/useHomeDialogueAudio.ts'), /setPlaybackRate\(voiceRate/);
   assert.match(read('src/components/home/CharacterDialogue.tsx'), /scaled\(17, prefs\)/);
+});
+
+test('conversation memory screen covers every consent state and stays honest before it is connected', () => {
+  for (const state of ['confirmed', 'denied', 'undecided', 'withdrawn', 'lookup-failed', 'unavailable']) assert.ok(MEMORY_TEXT[state].title, state);
+  assert.equal(memoryConsentLink, null);
+  assert.equal(memoryMenuDetail('unavailable'), '준비 중');
+  assert.equal(memoryMenuDetail('confirmed'), '켜짐');
+  assert.equal(memoryMenuDetail('withdrawn'), '꺼짐');
+  const care = read('src/screens/AndroidCareScreen.tsx');
+  const screens = read('src/features/settings/SettingsScreens.tsx');
+  assert.match(screens, /label="대화 기억"/);
+  assert.match(care, /page === 'memory' && account\) return <MemorySettingsPage/);
+  assert.match(read('App.tsx'), /screen === 'memory'/);
+  assert.match(screens, /기억 기능 끄기 \(동의 철회\)/);
 });

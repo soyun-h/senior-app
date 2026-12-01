@@ -94,7 +94,7 @@ function Allit() {
   const back = useCallback(() => {
     if (saving || screen === 'proof' && activePhoto.current) return;
     setScreen(screen === 'schedule-add' ? editReturn : screen === 'upcoming' ? 'schedule' : screen === 'voice' ? voiceReturn
-      : screen === 'guardians' || screen === 'records' || screen === 'account' || screen === 'avatar' || screen === 'display' || screen === 'inquiry' ? 'settings' : 'home');
+      : screen === 'guardians' || screen === 'records' || screen === 'account' || screen === 'avatar' || screen === 'display' || screen === 'memory' || screen === 'inquiry' ? 'settings' : 'home');
   }, [editReturn, saving, screen, voiceReturn]);
   function navigate(tab: BottomTabId) { if (!saving) setScreen(tab); }
   useEffect(()=>{

@@ -12,15 +12,16 @@ import { dateKeyAt, formatDate, formatTime, type Schedule } from '../features/sc
 import type { BottomTabId } from '../navigation/bottomTabs';
 import { privacyLink, useAccount } from '../features/account/Account';
 import { cloudOrigin, newId, supabase } from '../features/account/client';
-import { AvatarSettings, DisplaySettings, FamilySettings, InquirySettings, ProfileSettings, SettingsMenu, type MenuItem } from '../features/settings/SettingsScreens';
+import { AvatarSettings, DisplaySettings, MemorySettingsPage, FamilySettings, InquirySettings, ProfileSettings, SettingsMenu, type MenuItem } from '../features/settings/SettingsScreens';
 import { loginLabel } from '../features/settings/settingsFlow';
+import { memoryConsentLink, memoryMenuDetail } from '../features/settings/memoryConsent';
 import type { Conversations } from '../features/account/conversations';
 import { testScheduleId } from '../features/account/legacyData';
 
-export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'voice' | 'upcoming' | 'account' | 'avatar' | 'display' | 'inquiry';
+export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'voice' | 'upcoming' | 'account' | 'avatar' | 'display' | 'memory' | 'inquiry';
 const titles: Record<CarePage, string> = {
   settings: '설정', guardians: '가족정보', proof: '인증하기', records: '사진 인증 기록', voice: '캐릭터', upcoming: '예정된 일정', account: '회원정보',
-  avatar: '캐릭터', display: '보기·듣기', inquiry: '문의사항',
+  avatar: '캐릭터', display: '보기·듣기', memory: '대화 기억', inquiry: '문의사항',
 };
 const alarmTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
@@ -282,12 +283,14 @@ export function AndroidCareScreen({ page, status, onStatus, navigate, back, open
     const info = status?.nextAlarmAt ? `다음 알람 ${alarmTime.format(status.nextAlarmAt)}`
       : bridge ? '' : '휴대전화 알람과 카메라는 Android용 올잇에서 사용할 수 있어요.';
     return <SettingsMenu onBack={finishPage} busy={busy} notice={notice || info} extra={extra}
-      open={target => { if (!account && (target === 'account' || target === 'avatar')) setNotice('로그인하면 회원정보와 캐릭터를 바꿀 수 있어요.'); else open(target); }}
-      loginLabel={login} onLogout={account ? () => void run(account.signOut) : undefined}/>;
+      open={target => { if (!account && (target === 'account' || target === 'avatar' || target === 'memory')) setNotice('로그인하면 회원정보, 캐릭터, 대화 기억을 바꿀 수 있어요.'); else open(target); }}
+      loginLabel={login} onLogout={account ? () => void run(account.signOut) : undefined}
+      memoryDetail={memoryConsentLink ? undefined : memoryMenuDetail('unavailable')}/>;
   }
   if (page === 'account' && account) return <ProfileSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;
   if (page === 'avatar' && account) return <AvatarSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;
   if (page === 'display') return <DisplaySettings onBack={finishPage}/>;
+  if (page === 'memory' && account) return <MemorySettingsPage onBack={finishPage}/>;
   if (page === 'inquiry') return <InquirySettings onBack={finishPage}/>;
   if (page === 'guardians') return <FamilySettings onBack={finishPage} busy={busy} notice={notice} contacts={records.guardians} primary={primary}
     canPick={!!bridge} onPick={() => void run(async () => { setEditing(undefined); setName(''); setPhone(''); setAdding(true); await selectPhoneContact(); })}
