@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Platform } from 'react-native';
+import { Alert, AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActiveVideoCall, VideoCallView, alarmCharacter } from './src/screens/VideoCallAlarm';
@@ -15,15 +16,21 @@ import { android, type AlarmAction, type NativeStatus } from './src/features/and
 import { dateKeyAt, formatTime, onDate, type Schedule } from './src/features/schedules/model';
 import type { BottomTabId } from './src/navigation/bottomTabs';
 import { AccountGate, useAccount } from './src/features/account/Account';
+import { BrandScreen, FirstRun, OnboardingComplete, SocialStartScreen } from './src/features/account/오느론 시작';
+import { cloudRequested } from './src/features/account/client';
+import { loadRecords, savePrimaryGuardian, updateRecords } from './src/features/android/careStorage';
+import type { CharacterId } from './src/features/avatar/characterTypes';
+
+
 type Screen = BottomTabId | 'video-call' | 'schedule-add' | CarePage;
 
 // Compatibility with the existing settings row until the settings redesign is integrated.
 function ignoreRetiredVoiceMenu() {}
 
-function Allit() {
+function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
   const account = useAccount();
   const accountId = account?.id;
-  const characterId = account?.profile.character;
+  const characterId = account?.profile.character ?? demoCharacter;
   const { items, loading, loadError, repository, accept } = useSchedules();
   const [registrationNotice,setRegistrationNotice]=useState(false);
   const [saving,setSaving]=useState(false);
@@ -226,7 +233,7 @@ function Allit() {
         }}
         onHome={() => { activePhoto.current = undefined; setTarget(undefined); setScreen('home'); consume(); }}/>;
     }
-    case 'home': return <HomeScreen characterId={account?.profile.character} birthday={account?.profile.birthDate} onNavigate={navigate}
+    case 'home': return <HomeScreen characterId={account?.profile.character ?? demoCharacter} birthday={account?.profile.birthDate} onNavigate={navigate}
       onSettings={() => open('settings')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
@@ -246,7 +253,7 @@ function Allit() {
         setRegistrationNotice(!existing && editReturn === 'schedule');
         setScreen(editReturn);
       }} onNavigate={navigate}/>;
-    default: return <AndroidCareScreen key={screen + (target?.action?.key ?? '')} page={screen} status={status}
+    default: return <AndroidCareScreen key={screen + (target?.action?.key ?? '')} page={screen} status={status} characterId={demoCharacter}
       onStatus={next => { statusRevision.current++; applyNativeStatus(next); }} nativeError={nativeError} navigate={navigate} open={open} onHomeVoice={ignoreRetiredVoiceMenu} back={back} schedule={target?.schedule} date={target?.date}
       fromAlarm={target?.action?.action === 'photo'} onComplete={async () => {
         if (target?.schedule && target.date) accept(await repository.complete(target.schedule.id, target.date, Date.now(), 'photo'));
@@ -259,6 +266,15 @@ function Allit() {
 }
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState(() => {
+    if (typeof window === 'undefined' || !window.location) return true;
+    const url = new URL(window.location.href);
+    return !url.pathname.endsWith('/delete-account.html') && !url.searchParams.has('code') &&
+      !url.searchParams.has('error') && !url.hash.includes('access_token');
+  });
+  const finishIntro = useCallback(() => setShowIntro(false), []);
+  const restartIntro = useCallback(() => setShowIntro(true), []);
+  // 알람 화면 전용 웹 주소(허소윤 님): 시작 화면보다 먼저 알람을 보여 준다.
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.origin === 'https://alarm.allit.invalid') {
     const params = new URLSearchParams(window.location.search);
     if (params.get('kind') === 'video-call') {
@@ -273,10 +289,39 @@ export default function App() {
       onPhoto={() => window.location.assign('/alarm-action/photo')}
       onSkip={() => window.location.assign('/alarm-action/skip')} />;
   }
-  return <SafeAreaProvider><StatusBar hidden/><AccountGate><AccountApp/></AccountGate></SafeAreaProvider>;
+  return <SafeAreaProvider><StatusBar hidden/>
+    <View style={styles.app} pointerEvents={showIntro ? 'none' : 'auto'} aria-hidden={showIntro}
+      accessibilityElementsHidden={showIntro} importantForAccessibility={showIntro ? 'no-hide-descendants' : 'auto'}>
+      <AccountGate onBack={restartIntro}>
+        {cloudRequested ? <AccountApp/> : <LocalPreview onBack={restartIntro}/>}
+      </AccountGate>
+    </View>
+    {showIntro && <View style={StyleSheet.absoluteFill}><BrandScreen intro onDone={finishIntro}/></View>}
+  </SafeAreaProvider>;
 }
 
-function AccountApp() {
-  const account = useAccount();
-  return <ScheduleProvider key={account?.id ?? 'demo'} remote={account?.schedules} revision={account?.scheduleRevision}><Allit/></ScheduleProvider>;
+const localFriendKey = 'allit:onboarding:friend';
+const localIdentityKey = 'allit:onboarding:identity';
+
+function LocalPreview({ onBack }: { onBack(): void }) {
+  const [character, setCharacter] = useState<CharacterId>();
+  const [setup, setSetup] = useState(false);
+  if (character) return <AccountApp demoCharacter={character}/>;
+  if (setup) return <FirstRun onBack={() => setSetup(false)}
+    saveIdentity={identity => AsyncStorage.setItem(localIdentityKey, JSON.stringify(identity))} saveFamily={async ({ name, phone }) => {
+    const { guardians } = await loadRecords();
+    const id = guardians.find(guardian => guardian.phone === phone)?.id ?? `onboarding:${phone}`;
+    await updateRecords(records => ({ ...records, guardians: [...records.guardians.filter(guardian => guardian.id !== id), { id, name, phone }] }));
+    await savePrimaryGuardian(id);
+  }} saveCharacter={id => AsyncStorage.setItem(localFriendKey, id)} onDone={setCharacter}/>;
+  return <SocialStartScreen busy={false} onBack={onBack} login={() => setSetup(true)}/>;
 }
+
+function AccountApp({ demoCharacter }: { demoCharacter?: CharacterId }) {
+  const account = useAccount();
+  return <ScheduleProvider key={account?.id ?? 'demo'} remote={account?.schedules} revision={account?.scheduleRevision}>
+    <Allit demoCharacter={demoCharacter}/>
+  </ScheduleProvider>;
+}
+
+const styles = StyleSheet.create({ app: { flex: 1 } });
