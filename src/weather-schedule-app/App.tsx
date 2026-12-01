@@ -123,7 +123,7 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
 
   switch (screen) {
     case 'home': return <OnboardingComplete/>;
-    case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
+    case 'schedule': return <ScheduleListScreen onBack={back} registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
     case 'calendar': return <CalendarScreen date={calendarDate} onSelect={setCalendarDate} onAdd={() => edit()} onEdit={edit} onNavigate={navigate}/>;
     case 'schedule-add': return <ScheduleAddScreen key={existing?.id ?? 'new'} existing={existing} onSavingChange={setSaving} onBack={back}
