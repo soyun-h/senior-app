@@ -4,7 +4,8 @@ import {
   Text, TextInput, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { CHARACTER_IMAGES } from '../avatar/characterAssets';
+import { CharacterImage } from '../../components/home/CharacterImage';
+import originalChar3Outline from '../../../assets/onboarding/char3-outline.json';
 import { getCharacter } from '../avatar/characterConfig';
 import type { CharacterId } from '../avatar/characterTypes';
 import type { SocialProvider } from './oauthCallback';
@@ -17,7 +18,11 @@ const INTRO_DURATION = 2800;
 const INTRO_FADE_DURATION = 280;
 const OUTRO_DURATION = 4000;
 const CARD_STEP = 229;
-const CARD_HEIGHT = 298;
+const CENTER_CARD_WIDTH = 228;
+const CENTER_CARD_HEIGHT = 325;
+const SIDE_CARD_WIDTH = 208;
+const SIDE_CARD_HEIGHT = 221;
+const SIDE_PORTRAIT_SHIFT = 28;
 const friendIds: CharacterId[] = ['char1', 'char2', 'char3', 'char4', 'char5'];
 const art = {
   intro: require('../../../assets/onboarding/intro.png'),
@@ -145,6 +150,18 @@ function formatPhone(input: string) {
 const validPhone = /^(?:010-\d{4}|01[16789]-\d{3,4}|02-\d{3,4}|0[3-6][1-5]-\d{3,4}|070-\d{4})-\d{4}$/;
 type Family = { name: string; phone: string };
 
+const portraitFrames: Record<CharacterId, { x: number; y: number; width: number; height: number }> = {
+  char1: { x: 100, y: 125, width: 610, height: 955 },
+  char2: { x: 88, y: 125, width: 634, height: 955 },
+  char3: { x: 58, y: 125, width: 696, height: 955 },
+  char4: { x: 59, y: 125, width: 693, height: 955 },
+  char5: { x: 0, y: 125, width: 810, height: 955 },
+};
+const originalChar3 = {
+  source: require('../../../assets/onboarding/char3-idle.jpg'),
+  outline: originalChar3Outline,
+};
+
 const friendIndexAt = (x: number) => Math.max(0, Math.min(friendIds.length - 1, Math.round(x / CARD_STEP)));
 const webScroller = Platform.OS === 'web' ? { scrollSnapType: 'x mandatory' } as ViewStyle : undefined;
 const webCard = Platform.OS === 'web' ? { scrollSnapAlign: 'center' } as ViewStyle : undefined;
@@ -233,20 +250,29 @@ function Friends({ initial, selected, onSelect, onMoving }: {
       decelerationRate="fast" snapToInterval={CARD_STEP} disableIntervalMomentum
       showsHorizontalScrollIndicator={false} bounces={false} overScrollMode="never" scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: offset } } }], {
-        useNativeDriver: Platform.OS !== 'web', listener: trackScroll,
+        useNativeDriver: false, listener: trackScroll,
       })}>
       {friendIds.map((id, index) => {
         const center = index * CARD_STEP;
-        const scaleY = offset.interpolate({
-          inputRange: [center - CARD_STEP, center, center + CARD_STEP],
-          outputRange: [246 / CARD_HEIGHT, 1, 246 / CARD_HEIGHT], extrapolate: 'clamp',
+        const inputRange = [center - CARD_STEP, center, center + CARD_STEP];
+        const width = offset.interpolate({
+          inputRange, outputRange: [SIDE_CARD_WIDTH, CENTER_CARD_WIDTH, SIDE_CARD_WIDTH], extrapolate: 'clamp',
+        });
+        const height = offset.interpolate({
+          inputRange, outputRange: [SIDE_CARD_HEIGHT, CENTER_CARD_HEIGHT, SIDE_CARD_HEIGHT], extrapolate: 'clamp',
+        });
+        const portraitShift = offset.interpolate({
+          inputRange, outputRange: [-SIDE_PORTRAIT_SHIFT, 0, SIDE_PORTRAIT_SHIFT], extrapolate: 'clamp',
         });
         return <View key={id} accessible accessibilityRole="image" accessibilityLabel={getCharacter(id).name}
           accessibilityState={{ selected: selected === index }}
           style={[styles.cardSlot, webCard, index === friendIds.length - 1 && styles.lastCard]}>
-          <Animated.View style={[styles.card, { transform: [{ scaleY }] }]}>
-            <Animated.Image source={CHARACTER_IMAGES[id].profile} resizeMode="cover" fadeDuration={0} accessible={false}
-              style={[styles.portrait, { transform: [{ scaleY: Animated.divide(1, scaleY) }] }]}/>
+          <Animated.View testID={`friend-frame-${id}`} style={[styles.card, { width, height }]}>
+            <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.portrait}>
+              <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: portraitShift }] }]}>
+                <CharacterImage characterId={id} frame={portraitFrames[id]} artwork={id === 'char3' ? originalChar3 : undefined}/>
+              </Animated.View>
+            </View>
           </Animated.View>
         </View>;
       })}
@@ -621,9 +647,10 @@ const styles = StyleSheet.create({
   progress: { ...rect(147, 379, 66, 28), textAlign: 'center', lineHeight: 25, includeFontPadding: false,
     color: '#fff', fontSize: 20, fontWeight: '700' },
   error: { color: '#8B2525', fontSize: 14, textAlign: 'center', backgroundColor: '#FFF8EE', borderRadius: 6 },
-  cards: { paddingHorizontal: 76, paddingTop: 18, paddingBottom: 50, height: 366 },
-  cardSlot: { width: 208, height: CARD_HEIGHT, marginRight: CARD_STEP - 208 },
+  cards: { paddingHorizontal: (WIDTH - CENTER_CARD_WIDTH) / 2, paddingTop: 4, height: 366 },
+  cardSlot: { width: CENTER_CARD_WIDTH, height: CENTER_CARD_HEIGHT, marginRight: CARD_STEP - CENTER_CARD_WIDTH,
+    alignItems: 'center', justifyContent: 'center' },
   lastCard: { marginRight: 0 },
-  card: { flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: '#fff' },
-  portrait: { width: 208, height: CARD_HEIGHT },
+  card: { borderRadius: 20, backgroundColor: '#fdfdfd', boxShadow: '0px 4px 20px #20402F17' },
+  portrait: { flex: 1, borderRadius: 20, overflow: 'hidden' },
 });
