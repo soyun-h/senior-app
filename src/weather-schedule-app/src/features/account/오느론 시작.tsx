@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import {
-  Animated, BackHandler, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
-  Text, TextInput, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle,
+  Animated, BackHandler, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CharacterImage } from '../../components/home/CharacterImage';
@@ -11,6 +11,11 @@ import type { CharacterId } from '../avatar/characterTypes';
 import type { SocialProvider } from './oauthCallback';
 import { applyBirthPart, birthOptions, validatedIdentity, type BirthPart, type BirthParts, type OnboardingIdentity } from './onboardingIdentity';
 import { useReducedMotion } from '../../components/schedule/useReducedMotion';
+
+import {
+  BackMark, BrandArtwork, ButtonFace, ConfirmationSurface, DateFace, DateWheelSurface, FieldLabel, FieldOutline,
+  OnboardingText, ProviderFace, ScreenHeading, SmallNote, SystemStrip, rect, useOnboardingFonts,
+} from './onboardingVisuals';
 
 const WIDTH = 360;
 const HEIGHT = 780;
@@ -24,43 +29,25 @@ const SIDE_CARD_WIDTH = 208;
 const SIDE_CARD_HEIGHT = 221;
 const SIDE_PORTRAIT_SHIFT = 28;
 const friendIds: CharacterId[] = ['char1', 'char2', 'char3', 'char4', 'char5'];
-const art = {
-  intro: require('../../../assets/onboarding/intro.png'),
-  login: require('../../../assets/onboarding/login.png'),
-  identity: require('../../../assets/onboarding/identity.png'),
-  identityPicker: require('../../../assets/onboarding/identity-picker.png'),
-  identityNext: require('../../../assets/onboarding/identity-next.png'),
-  family: require('../../../assets/onboarding/contacts.png'),
-  familyReady: require('../../../assets/onboarding/contacts-ready.png'),
-  confirm: require('../../../assets/onboarding/confirm.png'),
-  friendsForeground: require('../../../assets/onboarding/friends-foreground.png'),
-  progress: require('../../../assets/onboarding/progress.png'),
-};
-
-const rect = (left: number, top: number, width: number, height: number) =>
-  ({ position: 'absolute' as const, left, top, width, height });
-
-function Canvas({ children, footer, scrollRef, onLayout }: {
+function Canvas({ children, footer, scrollRef, onLayout, onReady }: {
   children: ReactNode; footer?: ReactNode;
   scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   onLayout?: (event: LayoutChangeEvent) => void;
+  onReady?: () => void;
 }) {
   const { width } = useWindowDimensions();
+  const [fontsReady, fontError] = useOnboardingFonts();
+  useEffect(() => {
+    if (fontsReady || fontError) onReady?.();
+  }, [fontsReady, fontError, onReady]);
   const page = <ScrollView ref={scrollRef} onLayout={onLayout} style={styles.scroller} keyboardShouldPersistTaps="handled"
     nestedScrollEnabled bounces={false} showsVerticalScrollIndicator={false}>
-    <View style={styles.canvas}>{children}</View>
+    <View style={styles.canvas}><SystemStrip/>{children}</View>
     {footer}
   </ScrollView>;
   return <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     {width < WIDTH ? <ScrollView horizontal bounces={false} keyboardShouldPersistTaps="handled">{page}</ScrollView> : page}
   </KeyboardAvoidingView>;
-}
-
-function Art({ source, x = 0, y = 0, width = WIDTH, height = HEIGHT, onReady }: {
-  source: ImageSourcePropType; x?: number; y?: number; width?: number; height?: number; onReady?: () => void;
-}) {
-  return <Image source={source} style={rect(x, y, width, height)} resizeMode="contain" fadeDuration={0}
-    accessible={false} pointerEvents="none" onLoadEnd={onReady}/>;
 }
 
 function Tap({ label, area, disabled, onPress, children }: {
@@ -72,6 +59,7 @@ function Tap({ label, area, disabled, onPress, children }: {
 
 export function BrandScreen({ intro = false, onDone }: { intro?: boolean; onDone(): void }) {
   const [ready, setReady] = useState(false);
+  const markReady = useCallback(() => setReady(true), []);
   const opacity = useRef(new Animated.Value(1)).current;
   const reducedMotion = useReducedMotion();
 
@@ -94,10 +82,8 @@ export function BrandScreen({ intro = false, onDone }: { intro?: boolean; onDone
   }, [ready, intro, reducedMotion, onDone, opacity]);
 
   return <Animated.View style={[styles.brand, { opacity }]}>
-    <Canvas>
-      <Art source={art.intro} onReady={() => setReady(true)}/>
-      <View style={rect(75, 306, 212, 139)} accessible
-        accessibilityLabel="오느른. 나의 일상을 챙기는 일정 관리 서비스"/>
+    <Canvas onReady={markReady}>
+      <BrandArtwork/>
     </Canvas>
   </Animated.View>;
 }
@@ -109,13 +95,14 @@ export function SocialStartScreen({ busy, waiting = false, notice, login, onBack
   return <Canvas footer={privacy && <Pressable accessibilityRole="link" onPress={privacy} style={styles.privacy}>
     <Text style={styles.link}>개인정보 처리방침</Text>
   </Pressable>}>
-    <Art source={art.login}/>
-    <Tap label="뒤로" area={[12, 45, 55, 55]} onPress={waiting && cancel ? cancel : onBack} disabled={busy}/>
-    <View style={rect(28, 146, 304, 40)} accessible accessibilityRole="header" accessibilityLabel="회원가입"/>
-    <View style={rect(28, 192, 304, 52)} accessible
-      accessibilityLabel="복잡한 절차 없이 버튼만 누르면 시작할 수 있어요!"/>
-    <Tap label="카카오로 시작하기" area={[28, 373, 304, 52]} disabled={busy || waiting} onPress={() => login('kakao')}/>
-    <Tap label="구글로 시작하기" area={[28, 440, 304, 52]} disabled={busy || waiting} onPress={() => login('google')}/>
+    <ScreenHeading step={1} title="회원가입" description={'복잡한 절차 없이\n버튼만 누르면 시작할 수 있어요!'}/>
+    <Tap label="뒤로" area={[12, 45, 55, 55]} onPress={waiting && cancel ? cancel : onBack} disabled={busy}><BackMark/></Tap>
+    <Tap label="카카오로 시작하기" area={[28, 373, 304, 52]} disabled={busy || waiting} onPress={() => login('kakao')}>
+      <ProviderFace provider="kakao"/>
+    </Tap>
+    <Tap label="구글로 시작하기" area={[28, 440, 304, 52]} disabled={busy || waiting} onPress={() => login('google')}>
+      <ProviderFace provider="google"/>
+    </Tap>
     {(busy || waiting || notice) && <View style={rect(28, 510, 304, 105)}>
       {waiting && <Text style={styles.status}>브라우저에서 인증하면 앱으로 돌아와요.</Text>}
       {busy && <Text style={styles.status}>로그인을 연결하고 있어요.</Text>}
@@ -127,7 +114,7 @@ export function SocialStartScreen({ busy, waiting = false, notice, login, onBack
         <Text style={styles.link}>미리보기로 시작</Text>
       </Pressable>}
     </View>}
-    <Tap label="다음" area={[28, 625, 304, 52]} disabled onPress={() => {}}/>
+    <Tap label="다음" area={[28, 625, 304, 52]} disabled onPress={() => {}}><ButtonFace label="다음" tone="disabled"/></Tap>
   </Canvas>;
 }
 
@@ -463,13 +450,11 @@ function AvatarProgress({ saved }: { saved: boolean }) {
           <Rect width={WIDTH} height={729} fill={`url(#${edge})`}/>
         </Svg>
       </View>
-      <View pointerEvents="none" style={styles.progressSystemBar}>
-        <Art source={art.progress} y={-729}/>
-      </View>
+
       <Animated.Text testID="avatar-progress-message" allowFontScaling={false} style={[styles.progressMessage, { opacity }]}>
         아바타 생성 중..
       </Animated.Text>
-      <Text allowFontScaling={false} style={styles.progress}>{saved ? '100%' : '76%'}</Text>
+      <OnboardingText weight="bold" style={styles.progress}>{saved ? '100%' : '76%'}</OnboardingText>
     </View>
   </Canvas>;
 }
@@ -610,61 +595,82 @@ export function FirstRun({ onBack, initialIdentity, saveIdentity, saveFamily, sa
   if (stage === 'outro') return <BrandScreen onDone={() => onDone(friendIds[selected])}/>;
   if (stage === 'progress') return <AvatarProgress saved={saved}/>;
 
-  const screenArt = stage === 'identity' ? (birthPart ? art.identityPicker : art.identity) :
-    stage === 'friends' ? art.friendsForeground : familyReady ? art.familyReady : art.family;
+  const nextDisabled = busy || moving || stage === 'identity' && !identity || stage === 'family' && !familyReady;
   return <Canvas scrollRef={list} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
     <View style={StyleSheet.absoluteFill} aria-hidden={confirm} accessibilityElementsHidden={confirm}
       importantForAccessibility={confirm ? 'no-hide-descendants' : 'auto'}>
       {stage === 'friends' && <FriendBackdrop/>}
-      <Art source={screenArt}/>
-      <Tap label="뒤로" area={[12, 45, 55, 55]} onPress={back} disabled={busy}/>
+      <ScreenHeading step={stage === 'identity' ? 2 : stage === 'family' ? 3 : 4}
+        title={stage === 'identity' ? '이름, 생년월일을 알려주세요' :
+          stage === 'family' ? '가족의 연락처를 정해주세요' : '함께할 친구를 골라주세요'}
+        description={stage === 'identity' ? '오느른이 회원님의 생일을 기억해요.' :
+          stage === 'family' ? '자신의 하루와 일정을 공유할 수 있어요.' : '당신을 도와드릴 수 있어요.'}/>
+      <Tap label="뒤로" area={[12, 45, 55, 55]} onPress={back} disabled={busy}><BackMark/></Tap>
       {stage === 'identity' ? <>
-        <View style={rect(25, 145, 310, 39)} accessible accessibilityRole="header" accessibilityLabel="이름, 생년월일을 알려주세요"/>
-        <View style={rect(28, 192, 304, 32)} accessible accessibilityLabel="오느른이 회원님의 생일을 기억해요."/>
-        {birthPart ? <Tap label="생년월일 선택 닫기" area={[65, 90, 295, 245]} onPress={() => closeBirth()}/> :
+        {birthPart ? <>
+          <Tap label="생년월일 선택 닫기" area={[65, 90, 295, 245]} onPress={() => closeBirth()}/>
+          <DateWheelSurface/>
+        </> : <>
+          <FieldLabel y={335} number={1}>이름</FieldLabel>
+          <FieldOutline y={373}/>
           <TextInput accessibilityLabel="이름" value={identityName} onChangeText={setIdentityName} maxLength={80}
+            placeholder="예: 허소윤" placeholderTextColor="#d2d2d2"
             autoCorrect={false} autoCapitalize="none" allowFontScaling={false} underlineColorAndroid="transparent"
             returnKeyType="next" onSubmitEditing={() => toggleBirth('year')} editable={!busy}
             onFocus={() => setFocusedBottom(425)} onBlur={() => setFocusedBottom(0)}
-            style={[styles.entry, rect(37, 375, 286, 48), !!identityName && styles.identityFieldFill]}/>}
+            style={[styles.entry, rect(37, 375, 286, 48)]}/>
+          <SmallNote style={rect(28, 574, 304, 24)}>한 번 로그인하면 계속 유지돼요</SmallNote>
+        </>}
+        <FieldLabel y={birthPart ? 344 : 442} number={2}>생년월일</FieldLabel>
         {birthFields.map(({ part, label, x }) => {
           const active = birthPart === part;
           const value = birth[part];
           return <Pressable key={part} accessibilityRole="button" accessibilityLabel={value === undefined ? label : `${label} ${value}`}
             accessibilityState={{ expanded: active, disabled: busy }} disabled={busy}
             style={rect(x, birthPart ? 381 : 479, 93, 52)} onPress={() => toggleBirth(part)}>
-            {value !== undefined && <Text allowFontScaling={false} style={styles.birthValue}>{value}</Text>}
-            {active && <View pointerEvents="none" style={styles.birthActive}>
-              <View style={styles.birthArrowCover}><View style={styles.birthArrow}/></View>
-            </View>}
+            <DateFace active={active}>{String(value ?? label)}</DateFace>
           </Pressable>;
         })}
         {birthPart && <BirthWheel key={birthPart} part={birthPart} birth={birth}
           onPosition={value => { centeredBirth.current = value; }} onPick={closeBirth}/>}
-        {!birthPart && identity && <Art source={art.identityNext} x={18} y={617} width={324} height={74}/>}
       </> : stage === 'family' ? <>
+        <FieldLabel y={335} number={1}>이름</FieldLabel>
+        <FieldOutline y={373}/>
         <TextInput accessibilityLabel="가족 이름" value={name} onChangeText={setName} maxLength={32}
-          autoCorrect={false} autoCapitalize="none" onFocus={() => setFocusedBottom(425)} onBlur={() => setFocusedBottom(0)} returnKeyType="next" onSubmitEditing={() => phoneInput.current?.focus()}
-          allowFontScaling={false} underlineColorAndroid="transparent" style={[styles.entry, rect(37, 375, 286, 48), !!name && styles.paper]}/>
+          placeholder="예: 가은이 (큰딸)" placeholderTextColor="#d2d2d2"
+          autoCorrect={false} autoCapitalize="none" onFocus={() => setFocusedBottom(425)} onBlur={() => setFocusedBottom(0)}
+          returnKeyType="next" onSubmitEditing={() => phoneInput.current?.focus()} allowFontScaling={false}
+          underlineColorAndroid="transparent" style={[styles.entry, rect(37, 375, 286, 48)]}/>
+        <FieldLabel y={442} number={2}>전화번호</FieldLabel>
+        <FieldOutline y={479}/>
         <TextInput ref={phoneInput} accessibilityLabel="가족 전화번호" value={phone} maxLength={13}
-          onChangeText={value => setPhone(formatPhone(value))} keyboardType="phone-pad" onFocus={() => setFocusedBottom(531)} onBlur={() => setFocusedBottom(0)} allowFontScaling={false}
-          underlineColorAndroid="transparent" style={[styles.entry, rect(37, 481, 286, 48), !!phone && styles.paper]}/>
-        <Tap label="나중에 등록할게요" area={[90, 563, 180, 45]} onPress={() => void enterFriends()} disabled={busy}/>
+          placeholder="예: 010-0000-0000" placeholderTextColor="#d2d2d2"
+          onChangeText={value => setPhone(formatPhone(value))} keyboardType="phone-pad" onFocus={() => setFocusedBottom(531)}
+          onBlur={() => setFocusedBottom(0)} allowFontScaling={false} underlineColorAndroid="transparent"
+          style={[styles.entry, rect(37, 481, 286, 48)]}/>
+        <Tap label="나중에 등록할게요" area={[90, 563, 180, 45]} onPress={() => void enterFriends()} disabled={busy}>
+          <OnboardingText style={styles.skip}>나중에 등록할게요</OnboardingText>
+        </Tap>
       </> : <Friends initial={initial} selected={selected} onSelect={setSelected} onMoving={setMoving}/>}
-      {!birthPart && <Tap label="다음" area={[28, 625, 304, 52]}
-        disabled={busy || moving || stage === 'identity' && !identity || stage === 'family' && !familyReady} onPress={() => {
+      {!birthPart && <Tap label="다음" area={[28, 625, 304, 52]} disabled={nextDisabled} onPress={() => {
         if (stage === 'identity') { void enterFamily(); return; }
         if (stage === 'friends') void finish();
         else { Keyboard.dismiss(); list.current?.scrollTo({ y: 0, animated: false }); setError(''); setConfirm(true); }
-      }}/>}
+      }}>
+        <ButtonFace label="다음" tone={nextDisabled ? 'disabled' : 'green'}/>
+      </Tap>}
     </View>
     {confirm && <View role="dialog" aria-modal accessibilityViewIsModal style={StyleSheet.absoluteFill}>
-      <Art source={art.confirm}/>
-      <Text allowFontScaling={false} style={styles.dialogPhone}>{phone}</Text>
-      <Text accessibilityLabel="해당 연락처로 등록할까요?" style={rect(70, 397, 220, 22)}/>
-      <Tap label="취소" area={[46, 452, 127, 40]} disabled={busy} onPress={back}/>
+      <ConfirmationSurface/>
+      <OnboardingText weight="bold" style={styles.dialogPhone}>{phone}</OnboardingText>
+      <OnboardingText style={styles.dialogQuestion}>해당 연락처로 등록할까요?</OnboardingText>
+      <Tap label="취소" area={[46, 452, 127, 40]} disabled={busy} onPress={back}>
+        <ButtonFace label="취소" tone="quiet"/>
+      </Tap>
       <Tap label="등록" area={[186, 452, 127, 40]} disabled={busy}
-        onPress={() => void enterFriends({ name: name.trim(), phone: phone.replace(/-/g, '') })}/>
+        onPress={() => void enterFriends({ name: name.trim(), phone: phone.replace(/-/g, '') })}>
+        <ButtonFace label="등록" tone="dialogGreen"/>
+      </Tap>
     </View>}
     {!!error && <Text accessibilityRole="alert" style={[styles.error, rect(28, confirm ? 525 : 685, 304, 42)]}>{error}</Text>}
   </Canvas>;
@@ -673,34 +679,27 @@ export function FirstRun({ onBack, initialIdentity, saveIdentity, saveFamily, sa
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: '#fff' },
   scroller: { width: WIDTH, flexGrow: 0 },
-  canvas: { width: WIDTH, height: HEIGHT, backgroundColor: '#fff' },
+  canvas: { width: WIDTH, height: HEIGHT, backgroundColor: '#fdfdfd' },
   brand: { flex: 1 },
   completionCopy: { ...rect(28, 149, 304, 184), gap: 16, alignItems: 'center' },
   completionTitle: { color: '#171717', fontSize: 24, fontWeight: '700', textAlign: 'center' },
   privacy: { minHeight: 52, justifyContent: 'center' },
   status: { color: '#383130', fontSize: 14, textAlign: 'center', marginTop: 5 },
   link: { color: '#404040', textAlign: 'center', lineHeight: 52, textDecorationLine: 'underline' },
-  entry: { paddingHorizontal: 5, paddingVertical: 0, outlineWidth: 0, fontSize: 16, fontWeight: '600', color: '#797979' },
-  identityFieldFill: { backgroundColor: '#fdfdfd' },
-  birthValue: { ...rect(13, 14, 47, 26), paddingLeft: 2, color: '#797979', backgroundColor: '#fdfdfd',
-    fontSize: 16, fontWeight: '600', lineHeight: 24, includeFontPadding: false },
-  birthActive: { ...StyleSheet.absoluteFill, borderWidth: 1, borderRadius: 10, borderColor: '#46a26e' },
-  birthArrowCover: { ...rect(62, 17, 18, 15), alignItems: 'center', justifyContent: 'center', backgroundColor: '#fdfdfd' },
-  birthArrow: { width: 9, height: 9, borderRightWidth: 1.5, borderBottomWidth: 1.5,
-    borderColor: '#46a26e', transform: [{ translateY: -2 }, { rotate: '45deg' }] },
+  entry: { paddingHorizontal: 5, paddingVertical: 0, outlineWidth: 0, fontSize: 16,
+    fontFamily: 'OnboardingSemibold', color: '#797979' },
   birthWheel: { paddingVertical: BIRTH_ROW * 2 },
   birthRow: { height: BIRTH_ROW, alignItems: 'center', justifyContent: 'center' },
-  birthNumber: { fontSize: 45, color: '#000', fontWeight: '500', includeFontPadding: false },
-  paper: { backgroundColor: '#fff' },
-  dialogPhone: { ...rect(69, 360, 222, 35), textAlign: 'center', lineHeight: 35, includeFontPadding: false,
-    backgroundColor: '#fff', color: '#00383d', fontSize: 20, fontWeight: '700' },
+  birthNumber: { fontFamily: 'OnboardingMedium', fontSize: 45, color: '#000', includeFontPadding: false },
+  skip: { color: '#555', fontSize: 16, lineHeight: 45, textAlign: 'center', textDecorationLine: 'underline' },
+  dialogPhone: { ...rect(69, 360, 222, 35), textAlign: 'center', lineHeight: 35, color: '#00383d', fontSize: 20 },
+  dialogQuestion: { ...rect(45, 396, 270, 26), textAlign: 'center', lineHeight: 24, color: '#777', fontSize: 18 },
   progressViewport: { ...rect(0, 0, WIDTH, 729), overflow: 'hidden', backgroundColor: '#fdfdfd' },
   progressGradient: rect(-180, 3, 720, 720),
-  progressSystemBar: { ...rect(0, 729, WIDTH, 51), overflow: 'hidden' },
   progressMessage: { ...rect(0, 339, WIDTH, 31), textAlign: 'center', lineHeight: 31, includeFontPadding: false,
-    fontSize: 23, fontWeight: '700', color: '#18211C' },
+    fontSize: 23, fontFamily: 'OnboardingBold', color: '#18211C' },
   progress: { ...rect(147, 379, 66, 28), textAlign: 'center', lineHeight: 25, includeFontPadding: false,
-    color: '#fff', fontSize: 20, fontWeight: '700' },
+    color: '#fff', fontSize: 20 },
   error: { color: '#8B2525', fontSize: 14, textAlign: 'center', backgroundColor: '#FFF8EE', borderRadius: 6 },
   friendBackdrop: { ...rect(0, 0, WIDTH, 729), overflow: 'hidden', backgroundColor: FRIEND_BACKGROUND },
   friendGlow: rect(-80, 150.5, 520, 520),
