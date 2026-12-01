@@ -3,7 +3,7 @@ import {
   Animated, BackHandler, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   Text, TextInput, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CharacterImage } from '../../components/home/CharacterImage';
 import originalChar3Outline from '../../../assets/onboarding/char3-outline.json';
 import { getCharacter } from '../avatar/characterConfig';
@@ -33,9 +33,8 @@ const art = {
   family: require('../../../assets/onboarding/contacts.png'),
   familyReady: require('../../../assets/onboarding/contacts-ready.png'),
   confirm: require('../../../assets/onboarding/confirm.png'),
-  friends: require('../../../assets/onboarding/friends.png'),
+  friendsForeground: require('../../../assets/onboarding/friends-foreground.png'),
   progress: require('../../../assets/onboarding/progress.png'),
-  carousel: require('../../../assets/onboarding/carousel.png'),
 };
 
 const rect = (left: number, top: number, width: number, height: number) =>
@@ -218,7 +217,6 @@ function FriendBackdrop() {
   const gradientId = useId().replace(/[^\w-]/g, '');
   const green = `${gradientId}-friend-green`;
   const softGreen = `${gradientId}-friend-soft-green`;
-  const edge = `${gradientId}-friend-edge`;
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -238,39 +236,26 @@ function FriendBackdrop() {
 
   const angle = progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return <View pointerEvents="none" aria-hidden style={styles.friendBackdrop}>
-    <Art source={art.carousel} width={WIDTH} height={366}/>
     <Animated.View testID="friend-background-glow"
       style={[styles.friendGlow, { transform: [{ rotate: angle }] }]}>
-      <Svg width={520} height={520} viewBox="0 0 520 520">
+      <Svg width={880} height={880} viewBox="0 0 880 880">
         <Defs>
-          <RadialGradient id={green} cx="27%" cy="44%" rx="51%" ry="46%">
-            <Stop offset="0" stopColor="#A6DB62" stopOpacity={0.94}/>
-            <Stop offset="0.42" stopColor="#B3E475" stopOpacity={0.86}/>
-            <Stop offset="0.69" stopColor="#C8EC9A" stopOpacity={0.62}/>
-            <Stop offset="0.88" stopColor="#E6F6C9" stopOpacity={0.3}/>
-            <Stop offset="1" stopColor="#EFF9E2" stopOpacity={0}/>
+          <RadialGradient id={green} cx="31%" cy="35%" rx="63%" ry="65%">
+            <Stop offset="0" stopColor="#BDE3B7"/>
+            <Stop offset="0.34" stopColor="#BDE3B7" stopOpacity={0.96}/>
+            <Stop offset="0.68" stopColor="#CDEBD0" stopOpacity={0.67}/>
+            <Stop offset="1" stopColor="#EAF6E6" stopOpacity={0}/>
           </RadialGradient>
-          <RadialGradient id={softGreen} cx="75%" cy="61%" rx="34%" ry="32%">
-            <Stop offset="0" stopColor="#D2F094" stopOpacity={0.66}/>
-            <Stop offset="0.57" stopColor="#E5F5BC" stopOpacity={0.42}/>
-            <Stop offset="1" stopColor="#F4FBE8" stopOpacity={0}/>
+          <RadialGradient id={softGreen} cx="76%" cy="69%" rx="47%" ry="49%">
+            <Stop offset="0" stopColor="#BDE3B7" stopOpacity={0.55}/>
+            <Stop offset="0.56" stopColor="#D8EFD4" stopOpacity={0.47}/>
+            <Stop offset="1" stopColor="#EEF8EB" stopOpacity={0}/>
           </RadialGradient>
         </Defs>
-        <Rect width={520} height={520} fill={`url(#${green})`}/>
-        <Rect width={520} height={520} fill={`url(#${softGreen})`}/>
+        <Rect width={880} height={880} fill={`url(#${green})`}/>
+        <Rect width={880} height={880} fill={`url(#${softGreen})`}/>
       </Svg>
     </Animated.View>
-    <Svg width={WIDTH} height={366} style={StyleSheet.absoluteFill}>
-      <Defs>
-        <LinearGradient id={edge} x1="0%" y1="0%" x2="0%" y2="100%">
-          <Stop offset="0" stopColor="#fbfbfb" stopOpacity={1}/>
-          <Stop offset="0.15" stopColor="#fbfbfb" stopOpacity={0}/>
-          <Stop offset="0.83" stopColor="#fbfbfb" stopOpacity={0}/>
-          <Stop offset="1" stopColor="#fbfbfb" stopOpacity={1}/>
-        </LinearGradient>
-      </Defs>
-      <Rect width={WIDTH} height={366} fill={`url(#${edge})`}/>
-    </Svg>
   </View>;
 }
 
@@ -307,7 +292,6 @@ function Friends({ initial, selected, onSelect, onMoving }: {
   }
 
   return <View style={rect(0, 244, WIDTH, 366)}>
-    <FriendBackdrop/>
     <Animated.ScrollView horizontal ref={scroll} accessibilityLabel="함께할 친구를 골라주세요"
       accessibilityHint="좌우로 밀어서 가운데에 보이는 친구를 선택하세요"
       style={webScroller} contentContainerStyle={styles.cards} contentOffset={{ x: initial * CARD_STEP, y: 0 }}
@@ -621,10 +605,11 @@ export function FirstRun({ onBack, initialIdentity, saveIdentity, saveFamily, sa
   if (stage === 'progress') return <AvatarProgress saved={saved}/>;
 
   const screenArt = stage === 'identity' ? (birthPart ? art.identityPicker : art.identity) :
-    stage === 'friends' ? art.friends : familyReady ? art.familyReady : art.family;
+    stage === 'friends' ? art.friendsForeground : familyReady ? art.familyReady : art.family;
   return <Canvas scrollRef={list} onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
     <View style={StyleSheet.absoluteFill} aria-hidden={confirm} accessibilityElementsHidden={confirm}
       importantForAccessibility={confirm ? 'no-hide-descendants' : 'auto'}>
+      {stage === 'friends' && <FriendBackdrop/>}
       <Art source={screenArt}/>
       <Tap label="뒤로" area={[12, 45, 55, 55]} onPress={back} disabled={busy}/>
       {stage === 'identity' ? <>
@@ -711,8 +696,8 @@ const styles = StyleSheet.create({
   progress: { ...rect(147, 379, 66, 28), textAlign: 'center', lineHeight: 25, includeFontPadding: false,
     color: '#fff', fontSize: 20, fontWeight: '700' },
   error: { color: '#8B2525', fontSize: 14, textAlign: 'center', backgroundColor: '#FFF8EE', borderRadius: 6 },
-  friendBackdrop: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
-  friendGlow: rect(-80, -77, 520, 520),
+  friendBackdrop: { ...rect(0, 0, WIDTH, 729), overflow: 'hidden', backgroundColor: '#F7FBF5' },
+  friendGlow: rect(-260, -75.5, 880, 880),
   cards: { paddingHorizontal: (WIDTH - CENTER_CARD_WIDTH) / 2, paddingTop: 4, height: 366 },
   cardSlot: { width: CENTER_CARD_WIDTH, height: CENTER_CARD_HEIGHT, marginRight: CARD_STEP - CENTER_CARD_WIDTH,
     alignItems: 'center', justifyContent: 'center' },
