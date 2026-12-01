@@ -167,7 +167,6 @@ const localIdentityKey = 'allit:onboarding:identity';
 function LocalPreview({ onBack }: { onBack(): void }) {
   const [character, setCharacter] = useState<CharacterId>();
   const [setup, setSetup] = useState(false);
-  const [notice, setNotice] = useState('');
   if (character) return <AccountApp demoCharacter={character}/>;
   if (setup) return <FirstRun onBack={() => setSetup(false)}
     saveIdentity={identity => AsyncStorage.setItem(localIdentityKey, JSON.stringify(identity))} saveFamily={async ({ name, phone }) => {
@@ -176,8 +175,7 @@ function LocalPreview({ onBack }: { onBack(): void }) {
     await updateRecords(records => ({ ...records, guardians: [...records.guardians.filter(guardian => guardian.id !== id), { id, name, phone }] }));
     await savePrimaryGuardian(id);
   }} saveCharacter={id => AsyncStorage.setItem(localFriendKey, id)} onDone={setCharacter}/>;
-  return <SocialStartScreen busy={false} onBack={() => { setNotice(''); onBack(); }} notice={notice} demo={() => setSetup(true)}
-    login={() => setNotice('이 미리보기에서는 소셜 로그인이 설정되어 있지 않아요.')}/>;
+  return <SocialStartScreen busy={false} onBack={onBack} login={() => setSetup(true)}/>;
 }
 
 function AccountApp({ demoCharacter }: { demoCharacter?: CharacterId }) {

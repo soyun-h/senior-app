@@ -88,9 +88,9 @@ export function BrandScreen({ intro = false, onDone }: { intro?: boolean; onDone
   </Animated.View>;
 }
 
-export function SocialStartScreen({ busy, waiting = false, notice, login, onBack, cancel, privacy, demo }: {
+export function SocialStartScreen({ busy, waiting = false, notice, login, onBack, cancel, privacy }: {
   busy: boolean; waiting?: boolean; notice?: string; login(provider: SocialProvider): void;
-  onBack(): void; cancel?(): void; privacy?(): void; demo?(): void;
+  onBack(): void; cancel?(): void; privacy?(): void;
 }) {
   return <Canvas footer={privacy && <Pressable accessibilityRole="link" onPress={privacy} style={styles.privacy}>
     <Text style={styles.link}>개인정보 처리방침</Text>
@@ -110,9 +110,7 @@ export function SocialStartScreen({ busy, waiting = false, notice, login, onBack
       {waiting && cancel && <Pressable accessibilityRole="button" onPress={cancel} disabled={busy}>
         <Text style={styles.link}>로그인 취소</Text>
       </Pressable>}
-      {notice && demo && <Pressable accessibilityRole="button" onPress={demo}>
-        <Text style={styles.link}>미리보기로 시작</Text>
-      </Pressable>}
+
     </View>}
     <Tap label="다음" area={[28, 625, 304, 52]} disabled onPress={() => {}}><ButtonFace label="다음" tone="disabled"/></Tap>
   </Canvas>;
