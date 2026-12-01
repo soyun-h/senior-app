@@ -70,6 +70,8 @@ export function HomeScreen({ characterId, onNavigate, onSettings, voiceConsentCo
   const availableHeight = height - insets.top - insets.bottom;
   const scale = homeCanvasScale(width, availableHeight);
   return <GlassBlurContext.Provider value={blurTarget}><View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    {/* 화면 비율이 캔버스(360×730)와 달라 위아래에 남는 띠도 같은 날씨 배경으로 채운다(문한나) */}
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}><WeatherBackground condition={weather?.condition ?? 'unknown'}/></View>
     <View style={{ width: HOME_CANVAS_WIDTH * scale, height: HOME_CANVAS_HEIGHT * scale, overflow: 'hidden' }}>
       <View style={{ width: HOME_CANVAS_WIDTH, height: HOME_CANVAS_HEIGHT, transform: [{ scale }], transformOrigin: 'top left' }}>
         <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}>

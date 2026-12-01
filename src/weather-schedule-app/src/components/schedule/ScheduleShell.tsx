@@ -16,13 +16,13 @@ export function ScheduleShell({ children, onNavigate, form = false, activeTab = 
     'SchedulePretendard-SemiBold':require('../../../assets/fonts/pretendard/Pretendard-SemiBold.otf'),
     'SchedulePretendard-Bold':require('../../../assets/fonts/pretendard/Pretendard-Bold.otf'),
   });
-  const { lift } = useBottomNavigationLayout();
+  const { lift, scale } = useBottomNavigationLayout();
   const blurTarget=useRef<ComponentRef<typeof View>>(null);
   if(fontError)throw fontError;
   return <ScheduleBlurContext.Provider value={blurTarget}><View style={styles.screen}><SafeAreaView style={styles.safe}>
     <BlurTargetView ref={blurTarget} style={styles.stage}>
       <Image accessible={false} source={form ? require('../../../assets/schedule/images/background.png') : require('../../../assets/schedule/images/list-background.png')} resizeMode="stretch" style={styles.background}/>
-      {fontsLoaded && <View style={[styles.content, { marginBottom: lift }]}>{children}</View>}
+      {fontsLoaded && <View style={[styles.content, { marginBottom: lift + 80 * scale }]}>{children}</View>}
     </BlurTargetView>
   </SafeAreaView><BottomNavigation activeTab={activeTab} onNavigate={onNavigate}/></View></ScheduleBlurContext.Provider>;
 }
