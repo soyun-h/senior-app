@@ -7,6 +7,7 @@ import { ScheduleText as Text } from '../components/schedule/ScheduleText';
 import { useAccount } from '../features/account/Account';
 import type { CloudCare } from '../features/account/cloudCare';
 import { android, photoSource } from '../features/android/bridge';
+import { webCamera, webDeviceAvailable } from '../features/web/webDevice';
 import { loadRecords, type Proof } from '../features/android/careStorage';
 import { formatDate, formatTime, onDate, schedulesForDate, type DateKey, type Schedule } from '../features/schedules/model';
 import { useSchedules, useToday } from '../features/schedules/ScheduleProvider';
@@ -97,12 +98,13 @@ function CalendarPhotoCard({ proof, care }: { proof: Proof; care?: CloudCare }) 
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const canOpen = !!(care || android);
+  const canOpen = !!(care || android || webDeviceAvailable());
   useEffect(() => {
     let active = true;
     let source: string | undefined;
-    function release() { if (source?.startsWith('blob:')) URL.revokeObjectURL(source); }
-    void (care ? care.photo(proof.id) : android?.photo({ id: proof.id }))?.then(photo => {
+    // 웹에서 고른 사진(web-)은 다른 화면에서도 다시 쓰므로 여기서 지우지 않는다.
+    function release() { if (source?.startsWith('blob:') && !proof.id.startsWith('web-')) URL.revokeObjectURL(source); }
+    void (care ? care.photo(proof.id) : android ? android.photo({ id: proof.id }) : webCamera.photo(proof.id)).then(photo => {
       source = photo.uri;
       if (active) setUri(photoSource(source));
       else release();

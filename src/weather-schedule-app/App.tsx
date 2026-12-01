@@ -18,6 +18,7 @@ import type { BottomTabId } from './src/navigation/bottomTabs';
 import { AccountGate, useAccount } from './src/features/account/Account';
 import { BrandScreen, FirstRun, OnboardingComplete, SocialStartScreen } from './src/features/account/오느론 시작';
 import { cloudRequested } from './src/features/account/client';
+import { startForegroundAlarms, webAlarmsFor, webDeviceAvailable } from './src/features/web/webDevice';
 import { loadRecords, savePrimaryGuardian, updateRecords } from './src/features/android/careStorage';
 import type { CharacterId } from './src/features/avatar/characterTypes';
 
@@ -187,6 +188,26 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
     return () => { void subscription.then(listener => listener.remove()).catch(() => {}); };
   }, [consume, loading, loadError]);
 
+  // 웹 알람(문한나, features/web/webDevice.ts): Android 앱이 아닌 브라우저에서는 이 화면을 열어 둔 동안
+  // 일정 시각에 캐릭터 영상통화 화면을 띄운다. 받으면 사진 인증, 거절하면 홈으로 간다.
+  const webRung = useRef(new Set<string>());
+  useEffect(() => {
+    if (android || !webDeviceAvailable() || loading || loadError) return;
+    const today = dateKeyAt();
+    const tomorrow = dateKeyAt(Date.parse(`${today}T12:00:00+09:00`) + 86_400_000);
+    const alarms = webAlarmsFor(items, [today, tomorrow], onDate);
+    return startForegroundAlarms(alarms.filter(alarm => !webRung.current.has(alarm.key)), key => {
+      const alarm = alarms.find(item => item.key === key);
+      if (!alarm || activePhoto.current) return;
+      // 일정 목록이 바뀌어 알람을 다시 맞춰도 이미 울린 알람은 다시 울리지 않는다.
+      webRung.current.add(key);
+      activePhoto.current = key;
+      setTarget({ schedule: alarm.schedule, date: alarm.date,
+        action: { key, id: alarm.schedule.id, date: alarm.date, due: alarm.at, character: characterId, action: 'call' } });
+      setScreen('video-call');
+    });
+  }, [characterId, items, loading, loadError]);
+
   const back = useCallback(() => {
     if (saving || screen === 'proof' && activePhoto.current) return;
     setScreen(screen === 'schedule-add' ? editReturn
@@ -211,19 +232,26 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
   }
   const upcoming = items.some(item => item.notificationsEnabled && (item.recurrence.mode !== 'once' || item.recurrence.date >= dateKeyAt()));
   const nativeNotice = nativeError || alarmError || (upcoming && android && status && (!status.notifications || !status.exact)
-    ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android ? '정각 알람은 설치형 안드로이드 앱에서 울려요.' : undefined);
+    ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android ? (webDeviceAvailable() ? '웹에서는 이 화면을 열어 둔 동안 정각에 알람이 울려요.' : '정각 알람은 설치형 안드로이드 앱에서 울려요.') : undefined);
 
   switch (screen) {
     case 'video-call': {
       const action = target?.action;
-      if (!action || !target?.schedule || !android) return null;
-      const bridge = android;
+      if (!action || !target?.schedule) return null;
       const schedule = target.schedule;
       const time = action.due
         ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true }).format(action.due)
         : formatTime(schedule.hour, schedule.minute);
+      const callDetails = { character: alarmCharacter(action.character ?? characterId), time, title: schedule.title };
+      if (!android) {
+        // 웹: 걸려 오는 영상통화 화면만 보여 주고, 받으면 바로 사진 인증으로 간다.
+        return <VideoCallView stage="incoming" details={callDetails}
+          onAccept={() => { setTarget({ ...target, action: { ...action, action: 'photo' } }); setScreen('proof'); }}
+          onDecline={() => { activePhoto.current = undefined; setTarget(undefined); setScreen('home'); }}/>;
+      }
+      const bridge = android;
       return <ActiveVideoCall key={action.key} callKey={action.key} bridge={bridge}
-        details={{ character: alarmCharacter(action.character ?? characterId), time, title: schedule.title }}
+        details={callDetails}
         onDecision={async decision => {
           await bridge.resolveVideoCall({ accountId, key: action.key, decision });
           if (decision === 'photo') {

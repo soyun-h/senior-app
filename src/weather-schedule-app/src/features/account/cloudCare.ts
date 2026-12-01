@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { android, photoSource, type ProofPhoto } from '../android/bridge';
+import { webPhoto } from '../web/webDevice';
 import { dateKeyAt, type DateKey } from '../schedules/model';
 import type { Guardian, Proof, Records } from '../android/careStorage';
 import { browserStore, readableCloudError } from './client';
@@ -124,9 +125,10 @@ export class CloudCare {
   }); }
 
   private async upload(pending: QueuedPhoto): Promise<number | false> {
-    if (!android) return false;
     const { proof } = pending;
-    const file = await android.photo({ accountId: this.user, id: proof.id });
+    // 웹에서 고른 사진(문한나, webDevice)은 브라우저에 남아 있는 동안 올린다.
+    const file = android ? await android.photo({ accountId: this.user, id: proof.id }) : webPhoto(proof.id);
+    if (!file) return false;
     const response = await fetch(photoSource(file.uri));
     if (!response.ok) return false;
     const bytes = await response.arrayBuffer();
@@ -196,6 +198,8 @@ export class CloudCare {
       const local = await android.photo({ accountId: this.user, id }).catch(() => null);
       if (local) return local;
     }
+    const web = webPhoto(id);
+    if (web) return web;
     const metadata = await this.client.from('photos').select('storage_path').eq('id', id).eq('user_id', this.user).maybeSingle();
     if (!metadata.data) throw new Error('저장된 사진을 찾을 수 없어요.');
     const response = await this.client.storage.from('verification-photos').download(metadata.data.storage_path);
