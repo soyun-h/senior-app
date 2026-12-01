@@ -36,11 +36,12 @@ export function pickPhotoFromGallery(now: () => number = Date.now): Promise<WebP
     input.addEventListener('change', () => {
       const file = input.files?.[0];
       if (!file) return finish();
-      void shrink(file).then(image => {
-        const photo = { id: `web-${now()}-${++sequence}`, uri: URL.createObjectURL(image), capturedAt: now() };
+      void shrink(file).then(dataUrl).then(uri => {
+        const photo = { id: `web-${now()}-${++sequence}`, uri, capturedAt: now() };
         photos.set(photo.id, photo);
+        keep(photo);
         finish(photo);
-      });
+      }).catch(() => finish());
     });
     input.addEventListener('cancel', () => finish());
     document.body.appendChild(input);
@@ -67,19 +68,45 @@ async function shrink(file: Blob, limit = 1_000_000): Promise<Blob> {
   return file;
 }
 
+/** 사진을 글자(data URL)로 바꿔 둔다. 새로 고침해도 달력·기록에서 다시 볼 수 있게 브라우저에 보관한다. */
+function dataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+const storeKey = (id: string) => `allit-web-photo:${id}`;
+function keep(photo: WebPhoto) {
+  // 브라우저 저장 공간이 꽉 차면 이번 화면에서만 쓴다.
+  try { localStorage.setItem(storeKey(photo.id), JSON.stringify(photo)); } catch { /* 보관 생략 */ }
+}
+
 /** 고른 사진 다시 불러오기 (브리지의 photo({ id })와 같은 역할) */
-export const webPhoto = (id: string) => photos.get(id);
+export function webPhoto(id: string): WebPhoto | undefined {
+  const cached = photos.get(id);
+  if (cached) return cached;
+  try {
+    const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(storeKey(id)) : null;
+    if (!stored) return undefined;
+    const photo = JSON.parse(stored) as WebPhoto;
+    photos.set(id, photo);
+    return photo;
+  } catch { return undefined; }
+}
 
 /** 고른 사진 지우기 */
 export function removeWebPhoto(id: string) {
   const photo = photos.get(id);
-  if (photo && typeof URL !== 'undefined') URL.revokeObjectURL(photo.uri);
+  if (photo?.uri.startsWith('blob:') && typeof URL !== 'undefined') URL.revokeObjectURL(photo.uri);
   photos.delete(id);
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(storeKey(id)); } catch { /* 없음 */ }
 }
 
 /** 공유하기 창으로 사진과 글 보내기. 공유 창을 못 열면 false */
 export async function sharePhoto(id: string, text: string): Promise<boolean> {
-  const photo = photos.get(id);
+  const photo = webPhoto(id);
   const nav = typeof navigator !== 'undefined' ? navigator as Navigator & { canShare?(data: ShareData): boolean } : undefined;
   if (!photo || !nav?.share) return false;
   try {

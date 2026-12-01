@@ -23,6 +23,15 @@ import { loadRecords, savePrimaryGuardian, updateRecords } from './src/features/
 import type { CharacterId } from './src/features/avatar/characterTypes';
 
 
+// 웹 화면 다듬기(문한나): 한글이 낱자 단위로 끊기지 않게 단어 단위로 줄을 바꾸고,
+// 입력칸을 누를 때 브라우저 기본 검은 테두리가 디자인 테두리 안쪽에 겹쳐 보이지 않게 한다.
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('allit-web-text')) {
+  const style = document.createElement('style');
+  style.id = 'allit-web-text';
+  style.textContent = 'div,span{word-break:keep-all}input:focus,textarea:focus{outline:none}';
+  document.head.appendChild(style);
+}
+
 type Screen = BottomTabId | 'video-call' | 'schedule-add' | CarePage;
 
 // Compatibility with the existing settings row until the settings redesign is integrated.
@@ -232,7 +241,7 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
   }
   const upcoming = items.some(item => item.notificationsEnabled && (item.recurrence.mode !== 'once' || item.recurrence.date >= dateKeyAt()));
   const nativeNotice = nativeError || alarmError || (upcoming && android && status && (!status.notifications || !status.exact)
-    ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android ? (webDeviceAvailable() ? '웹에서는 이 화면을 열어 둔 동안 정각에 알람이 울려요.' : '정각 알람은 설치형 안드로이드 앱에서 울려요.') : undefined);
+    ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android && !webDeviceAvailable() ? '정각 알람은 설치형 안드로이드 앱에서 울려요.' : undefined);
 
   switch (screen) {
     case 'video-call': {
