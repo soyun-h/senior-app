@@ -6,6 +6,8 @@ export interface HomeDialogueContext {
   now: Date;
   schedules: readonly { time: string; completed: boolean }[];
   condition?: WeatherCondition;
+  /** 어르신 생일. 'YYYY-MM-DD' 또는 'MM-DD'. 생일 이벤트(homeEvents.ts)에 쓴다. */
+  birthday?: string | null;
 }
 
 /**
@@ -51,7 +53,14 @@ function selectSituation({ now, schedules, condition }: HomeDialogueContext): Ho
   return hasDueSchedule ? 'schedulePending' : 'greeting';
 }
 
-export function homeDialogue(characterId: CharacterId, context: HomeDialogueContext) {
+export interface HomeDialogue {
+  situation: HomeDialogueSituation;
+  text: string;
+  pose: Pose;
+}
+
+/** 첫 대사(날씨·시간·일정). 생일·명절 대사는 이 대사가 끝난 뒤 homeEvents.ts가 이어서 보여 준다. */
+export function homeDialogue(characterId: CharacterId, context: HomeDialogueContext): HomeDialogue {
   return dialogueFor(characterId, selectSituation(context));
 }
 

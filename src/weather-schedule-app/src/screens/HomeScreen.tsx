@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BlurTargetView } from 'expo-blur';
 import { GlassBlurContext } from '../components/home/GlassSurface';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
@@ -6,8 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectWeatherMode } from '../../shared/mode';
 import { WeatherBackground } from '../components/home/WeatherBackground';
 import { DialogueAvatar } from '../components/home/DialogueAvatar';
+import { EventAvatar } from '../components/home/EventAvatar';
 import type { CharacterId } from '../features/avatar/characterTypes';
 import { useHomeDialogue } from '../features/avatar/useHomeDialogue';
+import { useHomeEvent } from '../features/avatar/useHomeEvent';
+import type { SpeechPhase } from '../features/avatar/useHomeDialogueAudio';
 import { useHomeVoiceConversation } from '../features/avatar/useHomeVoiceConversation';
 import { useHomeVoiceSettings } from '../features/avatar/useHomeVoiceSettings';
 import { HomeText } from '../components/home/HomeText';
@@ -28,9 +31,11 @@ interface HomeScreenProps {
   voiceConsentControlsConnected?: boolean;
   textComposerOpen?: boolean;
   onCloseTextComposer?: () => void;
+  /** 어르신 생일('YYYY-MM-DD' 또는 'MM-DD'). 이날 홈을 열면 첫 대사 뒤에 생일 축하가 나온다. */
+  birthday?: string | null;
 }
 
-export function HomeScreen({ characterId, onNavigate, onSettings, voiceConsentControlsConnected = false, textComposerOpen = false, onCloseTextComposer }: HomeScreenProps) {
+export function HomeScreen({ characterId, onNavigate, onSettings, voiceConsentControlsConnected = false, textComposerOpen = false, onCloseTextComposer, birthday }: HomeScreenProps) {
   const blurTarget = useRef<ComponentRef<typeof View>>(null);
   const { items, loading, loadError } = useSchedules();
   const today = useToday();
@@ -42,15 +47,24 @@ export function HomeScreen({ characterId, onNavigate, onSettings, voiceConsentCo
   const openSchedules = () => onNavigate?.('schedule');
   const demo = selectWeatherMode(__DEV__, process.env.EXPO_PUBLIC_WEATHER_MODE) === 'demo';
   const { weather, notice, credit } = useWeather();
-  const { character, situation, text, pose } = useHomeDialogue(characterId, { schedules: allToday, condition: notice ? undefined : weather?.condition }, demo);
+  const { character, situation, text, pose, event } = useHomeDialogue(characterId, { schedules: allToday, condition: notice ? undefined : weather?.condition, birthday }, demo);
+  // 생일·설날·추석: 날씨·인사 대사가 끝나면 이벤트 대사와 이벤트 이미지를 잠깐 보여 주고 기본 이미지로 돌아간다(하루 한 번).
+  const dialogueKey = `${character.id}:${situation}`;
+  const [firstLineDone, setFirstLineDone] = useState(false);
+  const onPhase = useCallback((phase: SpeechPhase) => { if (phase === 'done') setFirstLineDone(true); }, []);
+  const activeEvent = useHomeEvent(event, firstLineDone);
+  const [eventFor, setEventFor] = useState<string>();
+  useEffect(() => { if (activeEvent) setEventFor(dialogueKey); }, [activeEvent?.key]);
   const avatar = useRef<{ stop(): void }>(null);
   const [greeting, setGreeting] = useState(false);
   const [draft, setDraft] = useState('');
   const preferences = useHomeVoiceSettings(voiceConsentControlsConnected);
   const voice = useHomeVoiceConversation(character, () => avatar.current?.stop(),
     preferences.enabled && !textComposerOpen, preferences.foreground, () => setGreeting(false));
-  const dialogue = voice.error ?? (greeting ? text : voice.text);
   const conversationActive = voice.phase === 'listening' || voice.phase === 'processing' || voice.phase === 'speaking';
+  // 이벤트 뒤에 상황(일정·날씨)이 바뀌거나 대화를 시작하면 다시 평소 화면으로 돌아간다.
+  const showEvent = activeEvent && eventFor === dialogueKey && !conversationActive && !voice.text && !greeting ? activeEvent : undefined;
+  const dialogue = voice.error ?? (showEvent ? showEvent.text : greeting ? text : voice.text);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const availableHeight = height - insets.top - insets.bottom;
@@ -60,8 +74,10 @@ export function HomeScreen({ characterId, onNavigate, onSettings, voiceConsentCo
       <View style={{ width: HOME_CANVAS_WIDTH, height: HOME_CANVAS_HEIGHT, transform: [{ scale }], transformOrigin: 'top left' }}>
         <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}>
           <WeatherBackground condition={weather?.condition ?? 'unknown'}/>
-          <DialogueAvatar key={`${character.id}:${situation}`} character={character} situation={situation} pose={pose} ref={avatar} onGreeting={() => setGreeting(true)}
-            conversationActive={conversationActive || textComposerOpen || (preferences.enabled && voice.phase !== 'error')} replySpeaking={!!voice.speech}/>
+          {showEvent
+            ? <EventAvatar key={`${character.id}:${showEvent.key}`} character={character} pose={showEvent.pose}/>
+            : <DialogueAvatar key={dialogueKey} character={character} situation={situation} pose={pose} ref={avatar} onGreeting={() => setGreeting(true)}
+              conversationActive={conversationActive || textComposerOpen || (preferences.enabled && voice.phase !== 'error')} replySpeaking={!!voice.speech} onPhase={onPhase}/>}
         </BlurTargetView>
         <View style={styles.settings}><HomeButton icon="settings" label="설정" onPress={onSettings}/></View>
         <View style={styles.scheduleSection}>
@@ -89,7 +105,7 @@ export function HomeScreen({ characterId, onNavigate, onSettings, voiceConsentCo
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View accessibilityViewIsModal style={styles.composer}>
           <HomeText accessibilityRole="header" style={styles.heading}>글로 입력</HomeText>
-          <TextInput accessibilityLabel="말벗에게 보낼 글" value={draft} onChangeText={setDraft} multiline
+          <TextInput accessibilityLabel="캐릭터에게 보낼 글" value={draft} onChangeText={setDraft} multiline
             maxLength={4096} style={styles.input}/>
           <View style={styles.composerActions}>
             <Pressable accessibilityRole="button" onPress={onCloseTextComposer} style={styles.composerButton}>

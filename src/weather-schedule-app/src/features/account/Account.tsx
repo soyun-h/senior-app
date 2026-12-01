@@ -1,5 +1,5 @@
 import { useCallback, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { android } from '../android/bridge';
 import { clearPrimaryGuardian, loadRecords as readLegacyCare } from '../android/careStorage';
@@ -11,9 +11,11 @@ import { CloudSchedules, loadLegacySchedules } from './cloudSchedules';
 import { CloudCare } from './cloudCare';
 import { Conversations } from './conversations';
 import { hasLegacyData, legacyProofs, type LegacyData } from './legacyData';
+import { BirthDateInput } from './BirthDateInput';
+import { birthDateFields, parseBirthDate } from './birthDate';
 
-type Profile = { displayName: string; preferredTitle: string; character: CharacterId; speak: boolean };
-const initialProfile: Profile = { displayName: '', preferredTitle: '', character: 'char1', speak: true };
+type Profile = { displayName: string; preferredTitle: string; character: CharacterId; speak: boolean; birthDate: string | null };
+const initialProfile: Profile = { displayName: '', preferredTitle: '', character: 'char1', speak: true, birthDate: null };
 type Account = {
   id: string; profile: Profile; schedules: CloudSchedules; care: CloudCare; conversations: Conversations;
   pending: number; saveProfile(profile: Profile): Promise<void>; retry(): Promise<void>;
@@ -43,7 +45,7 @@ function SocialLoginButton({ provider, disabled, onPress }: { provider: SocialPr
   </Pressable>;
 }
 function Frame({ children, title }: { children: ReactNode; title: string }) {
-  return <View style={styles.frame}><View style={styles.card}>
+  return <View style={[styles.frame, styles.fillFrame]}><View style={styles.card}>
     <Text accessibilityRole="header" style={styles.title}>{title}</Text>{children}
   </View></View>;
 }
@@ -210,7 +212,10 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     let live = true;
     const syncProfile = async () => {
       const cached = await browserStore.getItem(profileKey).catch(() => null);
-      if (cached && live) setProfile(JSON.parse(cached));
+      if (cached && live) {
+        const value = JSON.parse(cached) as Omit<Profile, 'birthDate'> & Partial<Pick<Profile, 'birthDate'>>;
+        setProfile({ ...value, birthDate: value.birthDate ?? null });
+      }
       const seed = typeof session.user.user_metadata.full_name === 'string' ? session.user.user_metadata.full_name
         : typeof session.user.user_metadata.name === 'string' ? session.user.user_metadata.name : '';
       await Promise.all([
@@ -218,12 +223,12 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
         client.from('user_settings').upsert({ user_id: id }, { onConflict: 'user_id', ignoreDuplicates: true }),
       ]);
       const [p, s] = await Promise.all([
-        client.from('profiles').select('display_name,preferred_title,selected_character_id,onboarding_completed_at').eq('user_id', id).maybeSingle(),
+        client.from('profiles').select('display_name,preferred_title,selected_character_id,onboarding_completed_at,birth_date').eq('user_id', id).maybeSingle(),
         client.from('user_settings').select('speak_replies').eq('user_id', id).maybeSingle(),
       ]);
       if (p.data && live) {
         const value = { displayName: p.data.display_name, preferredTitle: p.data.preferred_title,
-          character: p.data.selected_character_id as CharacterId, speak: s.data?.speak_replies ?? true };
+          character: p.data.selected_character_id as CharacterId, speak: s.data?.speak_replies ?? true, birthDate: p.data.birth_date ?? null };
         setProfile(value);
         setNeedsProfile(!p.data.onboarding_completed_at);
         await browserStore.setItem(profileKey, JSON.stringify(value));
@@ -277,6 +282,9 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     const result = await client.rpc('allit_save_profile', { name: value.displayName.trim(), title: value.preferredTitle.trim(),
       selected_character: value.character, speak: value.speak });
     if (result.error) throw new Error('설정을 저장하지 못했어요. 다시 저장해 주세요.');
+    // 생년월일 칸은 김가은 님 마이그레이션(202611300001_profile_birth_date.sql)이 만든다. 같은 방식으로 프로필에 바로 저장한다.
+    const birth = await client.from('profiles').update({ birth_date: value.birthDate }).eq('user_id', id);
+    if (birth.error) throw new Error('생년월일을 저장하지 못했어요. 다시 저장해 주세요.');
     setProfile(value);
     setNeedsProfile(false);
     await browserStore.setItem(profileKey, JSON.stringify(value));
@@ -346,27 +354,40 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
 function ProfileSetup({ profile, save, skip }: { profile: Profile; save(value: Profile): Promise<void>; skip(): void }) {
   const [name, setName] = useState(profile.displayName);
   const [title, setTitle] = useState(profile.preferredTitle);
+  const [birthDate, setBirthDate] = useState(() => birthDateFields(profile.birthDate));
+  const [birthDateError, setBirthDateError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  function submit(value: Profile) {
-    setBusy(true); setNotice('');
-    void save(value).catch(() => setNotice('설정을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')).finally(() => setBusy(false));
+  function submit() {
+    const result = parseBirthDate(birthDate);
+    setBirthDateError(result.error ?? '');
+    setNotice('');
+    if (result.value === undefined) return;
+    setBusy(true);
+    void save({ ...profile, displayName: name, preferredTitle: title, birthDate: result.value }).catch(() => setNotice('설정을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')).finally(() => setBusy(false));
   }
   return <Modal animationType="fade" onRequestClose={() => { if (!busy) skip(); }}>
-    <Frame title="회원 정보">
-      <TextInput accessibilityLabel="이름" placeholder="성함을 입력하세요" style={styles.input}
-        value={name} onChangeText={setName} maxLength={80}/>
-      <TextInput accessibilityLabel="부를 이름" placeholder="편하게 불러 드릴 이름" style={styles.input}
-        value={title} onChangeText={setTitle} maxLength={50}/>
-      <AccountButton title="저장하고 시작하기" disabled={busy} onPress={() => submit({ ...profile, displayName: name, preferredTitle: title })}/>
-      <AccountButton title="지금은 건너뛰기" disabled={busy} onPress={skip}/>
-      {!!notice && <Text accessibilityRole="alert" style={styles.text}>{notice}</Text>}
-    </Frame>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.frame, styles.scrollFrame]}>
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.title}>회원 정보</Text>
+        <TextInput accessibilityLabel="이름" placeholder="성함을 입력하세요" style={styles.input}
+          value={name} onChangeText={setName} maxLength={80}/>
+        <TextInput accessibilityLabel="부를 이름" placeholder="편하게 불러 드릴 이름" style={styles.input}
+          value={title} onChangeText={setTitle} maxLength={50}/>
+        <BirthDateInput value={birthDate} error={birthDateError} disabled={busy}
+          onChange={value => { setBirthDate(value); setBirthDateError(''); }}/>
+        <AccountButton title="저장하고 시작하기" disabled={busy} onPress={submit}/>
+        <AccountButton title="지금은 건너뛰기" disabled={busy} onPress={skip}/>
+        {!!notice && <Text accessibilityRole="alert" style={styles.text}>{notice}</Text>}
+      </View>
+    </ScrollView>
   </Modal>;
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#F2F9F1' },
+  frame: { justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#F2F9F1' },
+  fillFrame: { flex: 1 },
+  scrollFrame: { flexGrow: 1 },
   card: { width: '100%', maxWidth: 460, padding: 22, gap: 16, backgroundColor: '#FFFFFF', borderRadius: 16 },
   title: { fontSize: 30, color: '#003C40', fontWeight: '700' }, text: { fontSize: 18, color: '#003C40', lineHeight: 28 },
   button: { backgroundColor: '#2D7951', borderRadius: 12, minHeight: 54, padding: 12, alignItems: 'center', justifyContent: 'center' },

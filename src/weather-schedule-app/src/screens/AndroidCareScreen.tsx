@@ -10,13 +10,17 @@ import { getCharacter } from '../features/avatar/characterConfig';
 import { dateKeyAt, formatDate, formatTime, type Schedule } from '../features/schedules/model';
 import type { BottomTabId } from '../navigation/bottomTabs';
 import { privacyLink, useAccount } from '../features/account/Account';
-import { cloudOrigin, newId } from '../features/account/client';
+import { cloudOrigin, newId, supabase } from '../features/account/client';
 import type { CharacterId } from '../features/avatar/characterTypes';
+import { AvatarSettings, DisplaySettings, MemorySettingsPage, FamilySettings, InquirySettings, ProfileSettings, SettingsMenu, type MenuItem } from '../features/settings/SettingsScreens';
+import { loginLabel } from '../features/settings/settingsFlow';
+import { memoryConsentLink, memoryMenuDetail } from '../features/settings/memoryConsent';
 import { testScheduleId } from '../features/account/legacyData';
 
-export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'account';
+export type CarePage = 'settings' | 'guardians' | 'proof' | 'records' | 'account' | 'avatar' | 'display' | 'memory' | 'inquiry';
 const titles: Record<CarePage, string> = {
-  settings: '설정', guardians: '주요 연락처', proof: '인증하기', records: '사진 인증 기록', account: '계정 및 개인정보',
+  settings: '설정', guardians: '가족정보', proof: '인증하기', records: '사진 인증 기록', account: '회원정보',
+  avatar: '캐릭터', display: '보기·듣기', memory: '대화 기억', inquiry: '문의사항',
 };
 const alarmTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
@@ -53,6 +57,10 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [editing, setEditing] = useState<Guardian>();
+  // 가족정보 화면: 이름·전화번호 입력 칸을 열었는지
+  const [adding, setAdding] = useState(false);
+  // 설정 아래쪽 '로그인 방식' 글자
+  const [login, setLogin] = useState<string>();
   const [photo, setPhoto] = useState<ProofPhoto>();
   const [proof, setProof] = useState<Proof>();
   const [facing, setFacing] = useState<'front' | 'back'>('back');
@@ -78,6 +86,15 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
     catch (error) { setNotice(error instanceof Error ? error.message : '휴대전화 기능을 실행하지 못했어요.'); }
     finally { working.current = false; setBusy(false); }
   }
+
+  useEffect(() => {
+    if (page !== 'settings' || !account || !supabase) return;
+    let live = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (live) setLogin(loginLabel(data.session?.user.app_metadata.provider, data.session?.user.email));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [page, accountId]);
 
   async function capture(selected: 'front' | 'back' = facing) {
     if (!bridge) return;
@@ -125,7 +142,7 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
     setGuardiansKnown(true);
     const first = saved.guardians.length === 1 ? saved.guardians[0] : records.guardians.length === 1 ? records.guardians[0] : undefined;
     if (first && !primary) await setPrimaryGuardian(first.id).catch(() => {});
-    setEditing(undefined); setName(''); setPhone('');
+    setEditing(undefined); setName(''); setPhone(''); setAdding(false);
     setNotice('보호자를 저장했어요.');
   }
 
@@ -238,6 +255,58 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
       })}/>;
   }
 
+  // 설정·회원정보·캐릭터·가족정보·문의사항은 피그마 12주차 '설정' 디자인(SettingsScreens.tsx)으로 그린다.
+  // 버튼이 하는 일(저장, 보호자, 알람 설정, 로그아웃 등)은 이 파일의 기존 함수를 그대로 쓴다.
+  if (page === 'settings') {
+    const extra: MenuItem[] = [
+      { label: '사진 인증 기록', onPress: () => open('records') },
+      // 예전 '말벗' 버튼: 홈 음성·글 대화를 연다(허소윤 님 onHomeVoice). 캐릭터 고르기는 위의 '캐릭터' 메뉴.
+      { label: '캐릭터와 대화하기', onPress: onHomeVoice },
+    ];
+    if (bridge) {
+      extra.push(
+        { label: '알림 권한 요청', detail: `알림 ${status?.notifications ? '허용' : '권한 확인 필요'} · 정확한 알람 ${status?.exact ? '허용' : '권한 확인 필요'}`,
+          disabled: busy, onPress: () => void run(async () => { onStatus(await bridge.requestNotifications()); }) },
+        { label: '알림 채널 설정', disabled: busy, onPress: () => void run(() => bridge.openSettings({ kind: 'notifications' })) },
+        { label: '알람 및 리마인더 설정', detail: `전체 화면 ${status?.fullScreen ? '허용' : '알림으로 열기'} · 예약 ${status?.scheduled ?? 0}개`,
+          disabled: busy, onPress: () => void run(() => bridge.openSettings({ kind: 'exact' })) },
+      );
+      if (!status?.fullScreen) extra.push({ label: '전체 화면 알람 설정', disabled: busy, onPress: () => void run(() => bridge.openSettings({ kind: 'fullScreen' })) });
+      if (status?.debug) extra.push(
+        { label: 'Android 연결 진단', detail: diagnostic || undefined, disabled: busy, onPress: () => void run(async () => {
+          const result = await bridge.diagnostics({ accountId });
+          setDiagnostic(`브리지 연결됨 · Origin 허용 · 계정 범위 ${result.accountMatches ? '일치' : '불일치'}`);
+        }) },
+        { label: '시험 알람 예약', disabled: busy, onPress: () => void run(async () => {
+          onStatus(await bridge.testAlarm({ cancel: false }));
+          setNotice('1분 후 알람이 울려요. 사진으로 인증하기를 눌러 계속 시험할 수 있어요.');
+        }) },
+        { label: '시험 알람 취소', disabled: busy, onPress: () => void run(async () => { onStatus(await bridge.testAlarm({ cancel: true })); }) },
+        { label: '시험 카메라 열기', disabled: busy, onPress: () => open('proof') },
+      );
+    }
+    const info = status?.nextAlarmAt ? `다음 알람 ${alarmTime.format(status.nextAlarmAt)}`
+      : bridge ? '' : '휴대전화 알람과 카메라는 Android용 올잇에서 사용할 수 있어요.';
+    return <SettingsMenu onBack={finishPage} busy={busy} notice={notice || nativeError || info} extra={extra}
+      open={target => { if (!account && (target === 'account' || target === 'avatar' || target === 'memory')) setNotice('로그인하면 회원정보, 캐릭터, 대화 기억을 바꿀 수 있어요.'); else open(target); }}
+      loginLabel={login} onLogout={account ? () => void run(account.signOut) : undefined}
+      memoryDetail={memoryConsentLink ? undefined : memoryMenuDetail('unavailable')}/>;
+  }
+  if (page === 'account' && account) return <ProfileSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;
+  if (page === 'avatar' && account) return <AvatarSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;
+  if (page === 'display') return <DisplaySettings onBack={finishPage}/>;
+  if (page === 'memory' && account) return <MemorySettingsPage onBack={finishPage}/>;
+  if (page === 'inquiry') return <InquirySettings onBack={finishPage}/>;
+  if (page === 'guardians') return <FamilySettings onBack={finishPage} busy={busy} notice={notice} contacts={records.guardians} primary={primary}
+    canPick={!!bridge} onPick={() => void run(async () => { setEditing(undefined); setName(''); setPhone(''); setAdding(true); await selectPhoneContact(); })}
+    form={adding || editing ? <>
+      {guardianFields()}
+      <Button title="닫기" disabled={busy} onPress={() => { setEditing(undefined); setName(''); setPhone(''); setAdding(false); }}/>
+    </> : undefined}
+    onAdd={() => { setEditing(undefined); setName(''); setPhone(''); setAdding(true); }}
+    onEdit={contact => { setEditing(contact); setName(contact.name); setPhone(contact.phone); setAdding(true); }}
+    onMakePrimary={contact => void run(() => setPrimaryGuardian(contact.id))}/>;
+
   return <ScheduleShell onNavigate={tab => { if (!busy && (page !== 'proof' || proof)) navigate(tab); }} form>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -245,50 +314,6 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
         <Text accessibilityRole="header" style={styles.title}>{titles[page]}</Text>
       </View>
       {notice && <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>}
-      {page === 'settings' && <>
-        {!!nativeError && <Text accessibilityRole="alert" style={styles.notice}>{nativeError}</Text>}
-        {bridge && status?.debug && <Panel>
-          <Button title="Android 연결 진단" disabled={busy} onPress={() => void run(async () => {
-            const result = await bridge.diagnostics({ accountId });
-            setDiagnostic(`브리지 연결됨 · Origin 허용 · 계정 범위 ${result.accountMatches ? '일치' : '불일치'}`);
-          })}/>
-          {!!diagnostic && <Text style={styles.text}>{diagnostic}</Text>}
-        </Panel>}
-        {!!status?.nextAlarmAt && <Text style={styles.text}>다음 알람 {alarmTime.format(status.nextAlarmAt)}</Text>}
-        {bridge && status?.debug && <Panel>
-          <Button title="시험 알람 예약" disabled={busy} onPress={() => void run(async () => {
-            onStatus(await bridge.testAlarm({ cancel: false }));
-            setNotice('1분 후 알람이 울려요. 사진으로 인증하기를 눌러 계속 시험할 수 있어요.');
-          })}/>
-          <Button title="시험 알람 취소" disabled={busy} onPress={() => void run(async () => { onStatus(await bridge.testAlarm({ cancel: true })); })}/>
-          <Button title="시험 카메라 열기" disabled={busy} onPress={() => open('proof')}/>
-        </Panel>}
-        <Button title="보호자 연락처" onPress={() => open('guardians')}/>
-        <Button title="사진 인증 기록" onPress={() => open('records')}/>
-        <Button title="말벗" onPress={onHomeVoice}/>
-        {account && <Button title="계정 및 개인정보" onPress={() => open('account')}/>}
-        {bridge ? <Panel>
-          <Text style={styles.heading}>안드로이드 알람</Text>
-          <Text style={styles.text}>알림 {status?.notifications ? '허용' : '권한 확인 필요'} · 정확한 알람 {status?.exact ? '허용' : '권한 확인 필요'}</Text>
-          <Text style={styles.text}>전체 화면 {status?.fullScreen ? '허용' : '알림으로 열기'} · 예약 {status?.scheduled ?? 0}개</Text>
-          <Button title="알림 권한 요청" disabled={busy} onPress={() => void run(async () => { onStatus(await bridge.requestNotifications()); })}/>
-          <Button title="알림 채널 설정" disabled={busy} onPress={() => void run(() => bridge.openSettings({ kind: 'notifications' }))}/>
-          <Button title="알람 및 리마인더 설정" disabled={busy} onPress={() => void run(() => bridge.openSettings({ kind: 'exact' }))}/>
-          {!status?.fullScreen && <Button title="전체 화면 알람 설정" disabled={busy} onPress={() => void run(() => bridge.openSettings({ kind: 'fullScreen' }))}/>}
-        </Panel> : <Text style={styles.text}>휴대전화 알람과 카메라는 Android용 올잇에서 사용할 수 있어요.</Text>}
-      </>}
-      {page === 'guardians' && <>
-        {records.guardians.map(contact => <Panel key={contact.id}>
-          <Text style={styles.heading}>{contact.name}</Text><Text style={styles.text}>{contact.phone}</Text>
-          {(primary === contact.id || records.guardians.length === 1) ? <Text style={styles.text}>기본 보호자</Text>
-            : <Button title={`${contact.name}님을 기본 보호자로 지정`} disabled={busy} onPress={() => void run(() => setPrimaryGuardian(contact.id))}/>}
-          <Button title={`${contact.name} 수정`} onPress={() => { setEditing(contact); setName(contact.name); setPhone(contact.phone); }}/>
-        </Panel>)}
-        <Panel>
-          {guardianFields()}
-          {editing && <Button title="수정 취소" disabled={busy} onPress={() => { setEditing(undefined); setName(''); setPhone(''); }}/>}
-        </Panel>
-      </>}
       {page === 'proof' && !proof && <Panel>
         <Text style={styles.heading}>{schedule?.title ?? testTitle}</Text>
         {!!photo && <Image accessibilityLabel="촬영한 사진 미리보기" source={{ uri: photoSource(photo.uri) }} style={styles.preview}/>}
@@ -343,45 +368,8 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
           {sharing && <Button title="시스템 공유로 사진 보내기" disabled={busy} onPress={() => void run(() => bridge.share({ accountId, id: proof.id, body }))}/>}
         </>}
       </Panel>}
-      {page === 'account' && account && <AccountSettings setNotice={setNotice} run={run} busy={busy}/>}
     </ScrollView>
   </ScheduleShell>;
-}
-
-const characters: CharacterId[] = ['char1', 'char2', 'char3', 'char4', 'char5'];
-function AccountSettings({ setNotice, run, busy }: { setNotice(value: string): void; run(task: () => Promise<void>): Promise<void>; busy: boolean }) {
-  const account = useAccount()!;
-  const [profile, setProfile] = useState(account.profile);
-  const [confirm, setConfirm] = useState<'import' | 'delete'>();
-  useEffect(() => setProfile(account.profile), [account.profile]);
-  return <>
-    <Panel>
-      <Field title="이름" value={profile.displayName} maxLength={80} onChange={displayName => setProfile({ ...profile, displayName })}/>
-      <Field title="부를 이름" value={profile.preferredTitle} maxLength={50} onChange={preferredTitle => setProfile({ ...profile, preferredTitle })}/>
-      {characters.map(character => <Button key={character} disabled={busy}
-        title={`${getCharacter(character).name}${character === profile.character ? ' 선택됨' : ' 선택'}`}
-        onPress={() => setProfile({ ...profile, character })}/>)}
-      <Button title={`말벗 대답 읽기 ${profile.speak ? '끄기' : '켜기'}`} disabled={busy} onPress={() => setProfile({ ...profile, speak: !profile.speak })}/>
-      <Button title="프로필 저장" disabled={busy} onPress={() => void run(async () => { await account.saveProfile(profile); setNotice('서버에 설정을 저장했어요.'); })}/>
-    </Panel>
-    <Panel>
-      {!!account.pending && <Text style={styles.text}>동기화를 기다리는 기록 {account.pending}개</Text>}
-      <Button title="동기화 다시 시도" disabled={busy} onPress={() => void run(async () => { await account.schedules.list(); await account.retry(); })}/>
-      {account.hasLegacy && <Button title="이 기기의 기존 자료 가져오기" disabled={busy} onPress={() => setConfirm('import')}/>}
-      {confirm === 'import' && <>
-        <Text style={styles.text}>이 기기의 본인 일정, 보호자와 인증 사진을 현재 계정에 복사할까요? 기기 원본은 보존돼요.</Text>
-        <Button title="현재 계정으로 가져오기" disabled={busy} onPress={() => void run(async () => { setNotice(await account.legacy()); setConfirm(undefined); })}/>
-      </>}
-      <Button title="개인정보 처리방침" onPress={privacyLink}/>
-      <Button title="로그아웃" disabled={busy} onPress={() => void run(account.signOut)}/>
-      <Button title="회원 탈퇴" disabled={busy} onPress={() => setConfirm('delete')}/>
-      {confirm === 'delete' && <>
-        <Text style={styles.text}>계정, 프로필, 보호자, 일정, 대화와 올잇에 저장된 사진이 삭제돼요. 삭제한 기록은 복구할 수 없어요. 이미 보낸 사진은 수신자의 메시지 앱에 남을 수 있어요.</Text>
-        <Button title="계정과 데이터 최종 삭제" disabled={busy} onPress={() => void run(account.remove)}/>
-      </>}
-      {confirm && <Button title="취소" disabled={busy} onPress={() => setConfirm(undefined)}/>}
-    </Panel>
-  </>;
 }
 
 const styles = StyleSheet.create({

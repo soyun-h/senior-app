@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { ClipPath, Defs, Image, Path } from 'react-native-svg';
-import { imageFor, resolvePose } from '../../features/avatar/characterAssets';
+import { imageFor, outlineKey, resolvePose } from '../../features/avatar/characterAssets';
 import outlines from '../../features/avatar/characterOutlines.json';
 import type { CharacterId, Pose } from '../../features/avatar/characterTypes';
 
@@ -37,7 +37,7 @@ function CharacterPose({ characterId, pose, label }: Required<Pick<CharacterImag
 
 function PoseArtwork({ characterId, pose, onLoad }: { characterId: CharacterId; pose: Pose; onLoad?: () => void }) {
   const clipId = `character-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const outline = characterOutlines[`${characterId}_${pose}`] ?? characterOutlines[`${characterId}_idle`]!;
+  const outline = characterOutlines[outlineKey(characterId, pose)] ?? characterOutlines[`${characterId}_idle`]!;
   return (
     <Svg width="100%" height="100%" viewBox={`0 0 ${outline.width} ${outline.height}`}
       preserveAspectRatio="xMidYMax meet">

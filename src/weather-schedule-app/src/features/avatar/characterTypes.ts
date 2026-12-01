@@ -2,7 +2,8 @@
 export type CharacterId = 'char1' | 'char2' | 'char3' | 'char4' | 'char5';
 export type CallState = 'CALL_INCOMING' | 'GREETING' | 'LISTENING' | 'TALKING' | 'AUTH_SUCCESS' | 'AUTH_FAIL';
 export type CharacterAction = 'none' | 'nod' | 'laugh' | 'shy' | 'worry' | 'cheer' | 'encourage';
-export type Pose = 'profile' | 'idle' | 'wave' | 'ok' | 'encourage';
+/** birthday: 생일 케이크, hanbok: 설날·추석 한복. 둘 다 홈 이벤트 때 잠깐 보여 준다. */
+export type Pose = 'profile' | 'idle' | 'wave' | 'ok' | 'encourage' | 'birthday' | 'hanbok';
 export type HomeDialogueSituation = 'greeting' | 'night' | 'schedulePending' | 'scheduleComplete' | 'rain' | 'snow' | 'thunder';
 export type Honorific = '할머니' | '할아버지';
 
@@ -54,6 +55,8 @@ export interface LineContext {
   weather?: WeatherLike | null;
   medTaken?: boolean;
   name?: string;
+  /** 기억 메모 (characterGuide.ts의 buildMemorySummaryPrompt로 만든 것). 없으면 첫 통화로 본다 */
+  memory?: string;
 }
 
 export interface CharacterReply {

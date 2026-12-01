@@ -183,7 +183,7 @@ function Allit() {
   const back = useCallback(() => {
     if (saving || screen === 'proof' && activePhoto.current) return;
     setScreen(screen === 'schedule-add' ? editReturn
-      : screen === 'guardians' || screen === 'records' || screen === 'account' ? 'settings' : 'home');
+      : screen === 'guardians' || screen === 'records' || screen === 'account' || screen === 'avatar' || screen === 'display' || screen === 'memory' || screen === 'inquiry' ? 'settings' : 'home');
   }, [editReturn, saving, screen]);
   function navigate(tab: BottomTabId) { if (!saving) setScreen(tab); }
   useEffect(()=>{
@@ -226,7 +226,7 @@ function Allit() {
         }}
         onHome={() => { activePhoto.current = undefined; setTarget(undefined); setScreen('home'); consume(); }}/>;
     }
-    case 'home': return <HomeScreen characterId={account?.profile.character} onNavigate={navigate}
+    case 'home': return <HomeScreen characterId={account?.profile.character} birthday={account?.profile.birthDate} onNavigate={navigate}
       onSettings={() => open('settings')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;
