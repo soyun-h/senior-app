@@ -19,6 +19,7 @@ import { AccountGate, useAccount } from './src/features/account/Account';
 import { BrandScreen, FirstRun, OnboardingComplete, SocialStartScreen } from './src/features/account/오느론 시작';
 import { cloudRequested } from './src/features/account/client';
 import { startForegroundAlarms, webAlarmsFor, webDeviceAvailable } from './src/features/web/webDevice';
+import { WebVideoCall } from './src/features/web/WebVideoCall';
 import { loadRecords, savePrimaryGuardian, updateRecords } from './src/features/android/careStorage';
 import type { CharacterId } from './src/features/avatar/characterTypes';
 
@@ -199,6 +200,15 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
 
   // 웹 알람(문한나, features/web/webDevice.ts): Android 앱이 아닌 브라우저에서는 이 화면을 열어 둔 동안
   // 일정 시각에 캐릭터 영상통화 화면을 띄운다. 받으면 사진 인증, 거절하면 홈으로 간다.
+  // 로그인하지 않은 체험: 가입 때 고른 생년월일로 생일 축하를 보여 준다(문한나).
+  const [localBirthday, setLocalBirthday] = useState<string>();
+  useEffect(() => {
+    if (account) return;
+    void AsyncStorage.getItem(localIdentityKey).then(saved => {
+      const birthDate = saved ? (JSON.parse(saved) as { birthDate?: string }).birthDate : undefined;
+      if (birthDate) setLocalBirthday(birthDate);
+    }).catch(() => {});
+  }, [account]);
   const webRung = useRef(new Set<string>());
   useEffect(() => {
     if (android || !webDeviceAvailable() || loading || loadError) return;
@@ -253,9 +263,9 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
         : formatTime(schedule.hour, schedule.minute);
       const callDetails = { character: alarmCharacter(action.character ?? characterId), time, title: schedule.title };
       if (!android) {
-        // 웹: 걸려 오는 영상통화 화면만 보여 주고, 받으면 바로 사진 인증으로 간다.
-        return <VideoCallView stage="incoming" details={callDetails}
-          onAccept={() => { setTarget({ ...target, action: { ...action, action: 'photo' } }); setScreen('proof'); }}
+        // 웹: 받으면 캐릭터가 먼저 챙길 일을 말하고, 사진 기록으로 넘어갈지 물은 뒤 사진 인증으로 간다.
+        return <WebVideoCall details={callDetails}
+          onPhoto={() => { setTarget({ ...target, action: { ...action, action: 'photo' } }); setScreen('proof'); }}
           onDecline={() => { activePhoto.current = undefined; setTarget(undefined); setScreen('home'); }}/>;
       }
       const bridge = android;
@@ -270,7 +280,7 @@ function Allit({ demoCharacter }: { demoCharacter?: CharacterId }) {
         }}
         onHome={() => { activePhoto.current = undefined; setTarget(undefined); setScreen('home'); consume(); }}/>;
     }
-    case 'home': return <HomeScreen characterId={account?.profile.character ?? demoCharacter} birthday={account?.profile.birthDate} onNavigate={navigate}
+    case 'home': return <HomeScreen characterId={account?.profile.character ?? demoCharacter} birthday={account?.profile.birthDate ?? localBirthday} onNavigate={navigate}
       onSettings={() => open('settings')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
       onAdd={() => edit()} onEdit={edit} onNavigate={navigate} nativeNotice={nativeNotice} onNativeSettings={android ? () => open('settings') : undefined}/>;

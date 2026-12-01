@@ -410,12 +410,41 @@ function AvatarProgress({ saved }: { saved: boolean }) {
     };
   }, [opacity, reducedMotion, rotate]);
 
+  // 숫자가 0%부터 차오르고, 저장이 끝나면 100%가 된다(문한나).
+  const [count, setCount] = useState(reducedMotion ? 99 : 0);
+  useEffect(() => {
+    if (reducedMotion) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const t = Math.min(1, (Date.now() - started) / AVATAR_ROTATION_DURATION);
+      setCount(Math.round(99 * (1 - Math.pow(1 - t, 2))));
+      if (t >= 1) clearInterval(timer);
+    }, 40);
+    return () => clearInterval(timer);
+  }, [reducedMotion]);
+  const percent = saved && count >= 99 ? 100 : count;
+
+  // 배경 그라데이션이 숨 쉬듯 울렁거린다.
+  const wobble = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reducedMotion) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(wobble, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web', isInteraction: false }),
+      Animated.timing(wobble, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web', isInteraction: false }),
+    ]));
+    loop.start();
+    return () => { loop.stop(); wobble.setValue(0); };
+  }, [reducedMotion, wobble]);
+  const stretchX = wobble.interpolate({ inputRange: [0, 1], outputRange: [1, 1.16] });
+  const stretchY = wobble.interpolate({ inputRange: [0, 1], outputRange: [1.08, 0.9] });
+  const driftX = wobble.interpolate({ inputRange: [0, 1], outputRange: [-18, 22] });
+
   const angle = rotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return <Canvas>
-    <View style={StyleSheet.absoluteFill} accessible accessibilityRole="progressbar" accessibilityLabel="아바타 생성 중"
-      accessibilityValue={{ min: 0, max: 100, now: saved ? 100 : 76 }}>
+    <View style={StyleSheet.absoluteFill} accessible accessibilityRole="progressbar" accessibilityLabel="캐릭터 생성 중"
+      accessibilityValue={{ min: 0, max: 100, now: percent }}>
       <View pointerEvents="none" style={styles.progressViewport}>
-        <Animated.View testID="avatar-progress-gradient" style={[styles.progressGradient, { transform: [{ rotate: angle }] }]}>
+        <Animated.View testID="avatar-progress-gradient" style={[styles.progressGradient, { transform: [{ translateX: driftX }, { rotate: angle }, { scaleX: stretchX }, { scaleY: stretchY }] }]}>
           <Svg width={720} height={720} viewBox="0 0 720 720">
             <Defs>
               <RadialGradient id={mint} cx="38%" cy="43%" rx="35%" ry="38%">
@@ -450,9 +479,9 @@ function AvatarProgress({ saved }: { saved: boolean }) {
       </View>
 
       <Animated.Text testID="avatar-progress-message" allowFontScaling={false} style={[styles.progressMessage, { opacity }]}>
-        아바타 생성 중..
+        캐릭터 생성 중..
       </Animated.Text>
-      <OnboardingText weight="bold" style={styles.progress}>{saved ? '100%' : '76%'}</OnboardingText>
+      <OnboardingText weight="bold" style={styles.progress}>{`${percent}%`}</OnboardingText>
     </View>
   </Canvas>;
 }
