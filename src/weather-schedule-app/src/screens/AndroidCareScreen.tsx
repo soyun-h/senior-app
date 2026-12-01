@@ -251,7 +251,7 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
         if (!bridge) {
           // 웹: 공유하기 창(카톡·문자 등)으로 사진을 보낸다.
           const shared = await webCamera.share(proof.id, body);
-          setNotice(shared ? `${recipient.name}님에게 보낼 앱을 골라 주세요.` : '이 브라우저에서는 공유하기 창을 열 수 없어요. 휴대전화 브라우저에서 열어 주세요.');
+          setNotice(shared ? `${recipient.name}님에게 보낼 앱을 골라 주세요.` : '휴대전화에서 공유할 수 있어요.');
           return;
         }
         if (sharing) {
@@ -300,7 +300,7 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
       );
     }
     const info = status?.nextAlarmAt ? `다음 알람 ${alarmTime.format(status.nextAlarmAt)}`
-      : bridge ? '' : '웹에서는 이 화면을 열어 둔 동안 알람이 울리고, 사진은 갤러리에서 골라요.';
+      : bridge ? '' : '웹에서는 화면을 켜 둔 동안 알람이 울려요.';
     return <SettingsMenu onBack={finishPage} busy={busy} notice={notice || nativeError || info} extra={extra}
       open={target => { if (!account && (target === 'account' || target === 'avatar' || target === 'memory')) setNotice('로그인하면 회원정보, 캐릭터, 대화 기억을 바꿀 수 있어요.'); else open(target); }}
       loginLabel={login} onLogout={account ? () => void run(account.signOut) : undefined}
@@ -308,7 +308,7 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
   }
   if (page === 'account' && account) return <ProfileSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;
   if (page === 'avatar' && account) return <AvatarSettings onBack={finishPage} run={run} busy={busy} notice={notice} setNotice={setNotice}/>;
-  if (page === 'display') return <DisplaySettings onBack={finishPage}/>;
+  if (page === 'display') return <DisplaySettings onBack={finishPage} characterId={characterId}/>;
   if (page === 'memory' && account) return <MemorySettingsPage onBack={finishPage}/>;
   if (page === 'inquiry') return <InquirySettings onBack={finishPage}/>;
   if (page === 'guardians') return <FamilySettings onBack={finishPage} busy={busy} notice={notice} contacts={records.guardians} primary={primary}

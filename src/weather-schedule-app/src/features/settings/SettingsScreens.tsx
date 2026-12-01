@@ -303,14 +303,22 @@ function Choice({ label, selected, onPress, children }: { label: string; selecte
   </Pressable>;
 }
 
+/** 010-1234-5678 모양으로 보여 준다 (가입 화면 확인 창과 같게). 저장 값은 숫자 그대로 둔다. */
+function phoneLabel(phone: string) {
+  const d = phone.replace(/\D/g, '');
+  if (/^01\d{8,9}$/.test(d)) return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  return phone;
+}
+
 /** 이 휴대폰에만 저장한다. 로그인하지 않아도 쓸 수 있다. */
-export function DisplaySettings({ onBack }: { onBack(): void }) {
+export function DisplaySettings({ onBack, characterId }: { onBack(): void; characterId?: CharacterId }) {
   const saved = usePreferences();
   const [draft, setDraft] = useState<Preferences>(saved);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => { setDraft(saved); }, [saved]);
-  const character = getCharacter(useAccount()?.profile.character);
+  // 로그인하지 않은 체험에서는 가입 때 고른 캐릭터(characterId)를 쓴다.
+  const character = getCharacter(useAccount()?.profile.character ?? characterId);
   const player = useAudioPlayer(characterVoices[character.id].greeting);
   const update = (patch: Partial<Preferences>) => { setNotice(''); setDraft({ ...draft, ...patch }); };
   const listen = () => {
@@ -493,8 +501,8 @@ export function FamilySettings({ onBack, busy, notice, contacts, primary, canPic
       return <View key={contact.id} style={s.contact}>
         <View style={s.initial}><Text style={s.initialText}>{contact.name.trim().charAt(0) || '?'}</Text></View>
         <View style={{ flex: 1 }}>
-          <Text style={s.contactName}>{contact.name}</Text>
-          <Text style={s.contactPhone}>{contact.phone}{isPrimary ? '  ·  기본 보호자' : ''}</Text>
+          <Text style={s.contactName}>{contact.name}{isPrimary && <Text style={s.primaryTag}>  기본 보호자</Text>}</Text>
+          <Text style={s.contactPhone}>{phoneLabel(contact.phone)}</Text>
           {!isPrimary && <Pressable accessibilityRole="button" disabled={busy} onPress={() => onMakePrimary(contact)} hitSlop={6}>
             <Text style={s.primaryLink}>기본 보호자로 지정</Text>
           </Pressable>}
@@ -543,7 +551,7 @@ const s = StyleSheet.create({
   notice: { marginBottom: 12, fontSize: 15, lineHeight: 22, color: '#165A49' },
   login: { fontSize: 16, color: '#3A3A37' },
   logout: { fontSize: 16, fontWeight: '700', color: '#3A3A37' },
-  label: { marginTop: 18, marginBottom: 12, fontSize: 16, fontWeight: '700', color: '#000000' },
+  label: { marginTop: 16, marginBottom: 10, fontSize: 16, fontWeight: '700', color: '#000000' },
   input: { height: 52, borderRadius: 10, backgroundColor: '#FFFFFF', paddingHorizontal: 16, fontSize: 16, color: '#3A3A37',
     shadowColor: '#CBD9C8', shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 0 }, elevation: 2, fontFamily: 'SchedulePretendard-SemiBold' },
   select: { flex: 1, height: 52, borderRadius: 10, backgroundColor: '#FFFFFF', paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -581,6 +589,7 @@ const s = StyleSheet.create({
   initialText: { fontSize: 25, fontWeight: '700', color: GREEN },
   contactName: { fontSize: 18, fontWeight: '700', color: '#000000' },
   contactPhone: { marginTop: 2, fontSize: 14, color: '#5F5F5F' },
+  primaryTag: { fontSize: 13, fontWeight: '600', color: GREEN },
   primaryLink: { marginTop: 4, fontSize: 14, color: GREEN, textDecorationLine: 'underline' },
   choices: { flexDirection: 'row', gap: 10 },
   choice: { flex: 1, minHeight: 56, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center',
@@ -590,9 +599,9 @@ const s = StyleSheet.create({
   choiceText: { fontSize: 16, fontWeight: '600', color: '#5F5F5F' },
   choiceTextSelected: { color: GREEN, fontWeight: '700' },
   previewLabel: { fontSize: 14, fontWeight: '600', color: '#5F5F5F' },
-  listen: { marginTop: 24, height: 52, borderRadius: 26, borderWidth: 1.5, borderColor: GREEN, alignItems: 'center', justifyContent: 'center' },
+  listen: { marginTop: 18, height: 52, borderRadius: 26, borderWidth: 1.5, borderColor: GREEN, alignItems: 'center', justifyContent: 'center' },
   listenText: { fontSize: 16, fontWeight: '700', color: GREEN },
-  hint: { marginTop: 12, textAlign: 'center', fontSize: 14, lineHeight: 20, color: '#5F5F5F' },
+  hint: { marginTop: 8, textAlign: 'center', fontSize: 14, lineHeight: 20, color: '#5F5F5F' },
   flat: { width: '100%', maxWidth: 304, height: 49, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   flatText: { fontSize: 16, fontWeight: '500', color: '#FFFFFF' },
   textLink: { fontSize: 16, fontWeight: '500', color: '#878787' },
