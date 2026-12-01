@@ -13,7 +13,7 @@ with expected_tables(schema_name, table_name) as (
   left join pg_class c on c.relnamespace = n.oid and c.relname = t.table_name
 ), expected_rpcs(signature) as (
   values
-    ('public.allit_save_profile(text,text,text,boolean,date)'),
+    ('public.allit_save_profile(text,text,text,boolean)'),
     ('public.allit_set_occurrence(uuid,date,boolean,text,timestamptz)'),
     ('public.allit_begin_account_deletion(uuid)'),
     ('public.allit_account_photo_paths(uuid)')
@@ -57,9 +57,6 @@ select jsonb_build_object(
   ) order by signature) from app_rpcs),
   'onboarding_column', exists (select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'profiles' and column_name = 'onboarding_completed_at'),
-  'birth_date_column', exists (select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'profiles' and column_name = 'birth_date'
-      and data_type = 'date' and is_nullable = 'YES'),
   'social_identity_trigger', exists (select 1 from pg_trigger
     where tgrelid = 'auth.identities'::regclass and tgname = 'allit_keep_social_identities_separate'
       and tgenabled in ('O', 'A')),

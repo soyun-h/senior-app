@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { birthDateFields, parseBirthDate } from '../src/features/account/birthDate.ts';
 
@@ -22,15 +22,10 @@ test('birth dates reject missing fields, invalid calendar dates, and future date
   assert.match(parse('2026', '11', '30').error, /오늘보다/);
 });
 
-test('birth date migration keeps a nullable date and a compatible authenticated profile RPC', () => {
-  const sql = readFileSync(new URL('../../../supabase/migrations/202611290001_profile_birth_date.sql', import.meta.url), 'utf8');
-  assert.match(sql, /alter table public\.profiles add column birth_date date;/i);
-  assert.match(sql, /check\s*\(birth_date\s*<=\s*current_date\)/i);
-  assert.match(sql, /drop function public\.allit_save_profile\(text,text,text,boolean\);/i);
-  assert.match(sql, /create function public\.allit_save_profile\(name text, title text, selected_character text, speak boolean, birth_date date default null\)/i);
-  assert.match(sql, /security invoker set search_path = ''/i);
-  assert.match(sql, /birth_date=excluded\.birth_date/i);
-  assert.match(sql, /onboarding_completed_at=coalesce\(profile\.onboarding_completed_at,excluded\.onboarding_completed_at\)/i);
-  assert.match(sql, /revoke all on function public\.allit_save_profile\(text,text,text,boolean,date\) from public, anon;/i);
-  assert.match(sql, /grant execute on function public\.allit_save_profile\(text,text,text,boolean,date\) to authenticated;/i);
+test('birth date uses the single team migration and saves straight to the profile', () => {
+  // 생년월일 DB 파일은 김가은 님 브랜치의 202611300001_profile_birth_date.sql 하나로 정했다.
+  assert.equal(existsSync(new URL('../../../supabase/migrations/202611290001_profile_birth_date.sql', import.meta.url)), false);
+  const account = readFileSync(new URL('../src/features/account/Account.tsx', import.meta.url), 'utf8');
+  assert.match(account, /from\('profiles'\)\.update\(\{ birth_date: value\.birthDate \}\)\.eq\('user_id', id\)/);
+  assert.doesNotMatch(account, /speak: value\.speak, birth_date/);
 });

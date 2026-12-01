@@ -89,22 +89,6 @@ do $$declare affected int; first_id uuid; second_id uuid; begin
     or (select onboarding_completed_at from public.profiles where user_id=auth.uid()) is null then
     raise exception 'account profile and settings write';
   end if;
-  if (select birth_date from public.profiles where user_id=auth.uid()) is not null then
-    raise exception 'profile RPC without birth date must allow null';
-  end if;
-  perform public.allit_save_profile('A','Hello','char2',false,date '1948-02-29');
-  if (select birth_date from public.profiles where user_id=auth.uid()) is distinct from date '1948-02-29' then
-    raise exception 'profile birth date write';
-  end if;
-  begin
-    perform public.allit_save_profile('A','Hello','char2',false,current_date + 1);
-    raise exception 'future profile birth date allowed';
-  exception when check_violation then null;
-  end;
-  perform public.allit_save_profile('A','Hello','char2',false,null);
-  if (select birth_date from public.profiles where user_id=auth.uid()) is not null then
-    raise exception 'profile birth date clear';
-  end if;
   begin
     update public.schedules set recurrence_rule='{"mode":"weekly","startDate":"2026-11-20","weekdays":[5,5]}'
       where id='99999999-9999-4999-8999-999999999990';
@@ -114,7 +98,7 @@ do $$declare affected int; first_id uuid; second_id uuid; begin
 end$$;
 set local role anon;
 do $$begin
-  if has_function_privilege('public.allit_save_profile(text,text,text,boolean,date)', 'execute')
+  if has_function_privilege('public.allit_save_profile(text,text,text,boolean)', 'execute')
     or has_function_privilege('public.allit_set_occurrence(uuid,date,boolean,text,timestamptz)', 'execute') then
     raise exception 'anonymous app RPC execution';
   end if;

@@ -272,8 +272,11 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   }
   async function saveProfile(value: Profile) {
     const result = await client.rpc('allit_save_profile', { name: value.displayName.trim(), title: value.preferredTitle.trim(),
-      selected_character: value.character, speak: value.speak, birth_date: value.birthDate });
+      selected_character: value.character, speak: value.speak });
     if (result.error) throw new Error('설정을 저장하지 못했어요. 다시 저장해 주세요.');
+    // 생년월일 칸은 김가은 님 마이그레이션(202611300001_profile_birth_date.sql)이 만든다. 같은 방식으로 프로필에 바로 저장한다.
+    const birth = await client.from('profiles').update({ birth_date: value.birthDate }).eq('user_id', id);
+    if (birth.error) throw new Error('생년월일을 저장하지 못했어요. 다시 저장해 주세요.');
     setProfile(value);
     setNeedsProfile(false);
     await browserStore.setItem(profileKey, JSON.stringify(value));
