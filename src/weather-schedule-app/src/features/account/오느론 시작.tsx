@@ -210,13 +210,14 @@ function enableMouseSwipe(node: HTMLElement) {
 }
 
 const FRIEND_GLOW_DURATION = 5800;
+const FRIEND_BACKGROUND = '#fdfdfd';
 
 function FriendBackdrop() {
   const progress = useRef(new Animated.Value(0)).current;
   const reducedMotion = useReducedMotion();
   const gradientId = useId().replace(/[^\w-]/g, '');
   const green = `${gradientId}-friend-green`;
-  const softGreen = `${gradientId}-friend-soft-green`;
+  const edge = `${gradientId}-friend-edge`;
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -238,24 +239,29 @@ function FriendBackdrop() {
   return <View pointerEvents="none" aria-hidden style={styles.friendBackdrop}>
     <Animated.View testID="friend-background-glow"
       style={[styles.friendGlow, { transform: [{ rotate: angle }] }]}>
-      <Svg width={880} height={880} viewBox="0 0 880 880">
+      <Svg width={520} height={520} viewBox="0 0 520 520">
         <Defs>
-          <RadialGradient id={green} cx="31%" cy="35%" rx="63%" ry="65%">
-            <Stop offset="0" stopColor="#BDE3B7"/>
-            <Stop offset="0.34" stopColor="#BDE3B7" stopOpacity={0.96}/>
-            <Stop offset="0.68" stopColor="#CDEBD0" stopOpacity={0.67}/>
-            <Stop offset="1" stopColor="#EAF6E6" stopOpacity={0}/>
-          </RadialGradient>
-          <RadialGradient id={softGreen} cx="76%" cy="69%" rx="47%" ry="49%">
-            <Stop offset="0" stopColor="#BDE3B7" stopOpacity={0.55}/>
-            <Stop offset="0.56" stopColor="#D8EFD4" stopOpacity={0.47}/>
-            <Stop offset="1" stopColor="#EEF8EB" stopOpacity={0}/>
+          <RadialGradient id={green} cx="39%" cy="46%" rx="40%" ry="35%">
+            <Stop offset="0" stopColor="#BDE3B7" stopOpacity={0.96}/>
+            <Stop offset="0.34" stopColor="#BDE3B7" stopOpacity={0.84}/>
+            <Stop offset="0.65" stopColor="#CFEACE" stopOpacity={0.44}/>
+            <Stop offset="0.86" stopColor="#E2F2DF" stopOpacity={0.12}/>
+            <Stop offset="1" stopColor="#F0F8EE" stopOpacity={0}/>
           </RadialGradient>
         </Defs>
-        <Rect width={880} height={880} fill={`url(#${green})`}/>
-        <Rect width={880} height={880} fill={`url(#${softGreen})`}/>
+        <Rect width={520} height={520} fill={`url(#${green})`}/>
       </Svg>
     </Animated.View>
+    <Svg width={WIDTH} height={729} style={StyleSheet.absoluteFill}>
+      <Defs>
+        <RadialGradient id={edge} cx="50%" cy="56.3%" rx="50%" ry="35%">
+          <Stop offset="0.51" stopColor={FRIEND_BACKGROUND} stopOpacity={0}/>
+          <Stop offset="0.8" stopColor={FRIEND_BACKGROUND} stopOpacity={0.54}/>
+          <Stop offset="1" stopColor={FRIEND_BACKGROUND} stopOpacity={1}/>
+        </RadialGradient>
+      </Defs>
+      <Rect width={WIDTH} height={729} fill={`url(#${edge})`}/>
+    </Svg>
   </View>;
 }
 
@@ -696,8 +702,8 @@ const styles = StyleSheet.create({
   progress: { ...rect(147, 379, 66, 28), textAlign: 'center', lineHeight: 25, includeFontPadding: false,
     color: '#fff', fontSize: 20, fontWeight: '700' },
   error: { color: '#8B2525', fontSize: 14, textAlign: 'center', backgroundColor: '#FFF8EE', borderRadius: 6 },
-  friendBackdrop: { ...rect(0, 0, WIDTH, 729), overflow: 'hidden', backgroundColor: '#F7FBF5' },
-  friendGlow: rect(-260, -75.5, 880, 880),
+  friendBackdrop: { ...rect(0, 0, WIDTH, 729), overflow: 'hidden', backgroundColor: FRIEND_BACKGROUND },
+  friendGlow: rect(-80, 150.5, 520, 520),
   cards: { paddingHorizontal: (WIDTH - CENTER_CARD_WIDTH) / 2, paddingTop: 4, height: 366 },
   cardSlot: { width: CENTER_CARD_WIDTH, height: CENTER_CARD_HEIGHT, marginRight: CARD_STEP - CENTER_CARD_WIDTH,
     alignItems: 'center', justifyContent: 'center' },
