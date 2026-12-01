@@ -37,8 +37,8 @@ function Field({ title, value, onChange, phone = false, maxLength }: { title: st
 }
 function Panel({ children }: { children: ReactNode }) { return <View style={styles.panel}>{children}</View>; }
 
-export function AndroidCareScreen({ page, status, onStatus, nativeError, navigate, back, open, onHomeVoice, schedule, date, onComplete, onDone, fromAlarm }: {
-  page: CarePage; nativeError?: string; status?: NativeStatus; onStatus: (status: NativeStatus) => void;
+export function AndroidCareScreen({ page, status, characterId, onStatus, nativeError, navigate, back, open, onHomeVoice, schedule, date, onComplete, onDone, fromAlarm }: {
+  page: CarePage; nativeError?: string; status?: NativeStatus; characterId?: CharacterId; onStatus: (status: NativeStatus) => void;
   navigate: (tab: BottomTabId) => void; back: () => void; open: (screen: CarePage) => void; onHomeVoice: () => void;
   schedule?: Schedule; date?: string; onComplete: () => Promise<void>;
   onDone: () => Promise<void>; fromAlarm: boolean;
@@ -260,8 +260,7 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
   if (page === 'settings') {
     const extra: MenuItem[] = [
       { label: '사진 인증 기록', onPress: () => open('records') },
-      // 예전 '말벗' 버튼: 홈 음성·글 대화를 연다(허소윤 님 onHomeVoice). 캐릭터 고르기는 위의 '캐릭터' 메뉴.
-      { label: '캐릭터와 대화하기', onPress: onHomeVoice },
+      // 예전 '말벗' 버튼은 '캐릭터' 메뉴로 합쳤다. 홈 대화는 홈 화면에서 바로 연다(허소윤 님).
     ];
     if (bridge) {
       extra.push(
