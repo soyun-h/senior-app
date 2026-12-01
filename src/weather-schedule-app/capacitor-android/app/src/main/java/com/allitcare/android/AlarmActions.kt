@@ -11,11 +11,16 @@ internal object AlarmActions {
     @Synchronized
     fun all(context: Context): JSONArray = JSONArray(prefs(context).getString("items", "[]") ?: "[]")
 
+    fun wasSkipped(context: Context, alarm: Occurrence): Boolean =
+        prefs(context).getLong("skipped:${alarm.id}", 0) == alarm.due
+
     @Synchronized
-    fun add(context: Context, id: String, date: String, action: String) {
+    fun add(context: Context, id: String, date: String, action: String, due: Long) {
         val events = all(context)
         events.put(JSONObject().put("key", UUID.randomUUID().toString()).put("id", id).put("date", date).put("action", action))
-        check(prefs(context).edit().putString("items", events.toString()).commit())
+        val edit = prefs(context).edit().putString("items", events.toString())
+        if (action == "skip") edit.putLong("skipped:$id", due)
+        check(edit.commit())
     }
 
     @Synchronized
@@ -27,5 +32,5 @@ internal object AlarmActions {
     }
 
     @Synchronized
-    fun clear(context: Context) { check(prefs(context).edit().remove("items").commit()) }
+    fun clear(context: Context) { check(prefs(context).edit().clear().commit()) }
 }

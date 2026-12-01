@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler } from 'react-native';
+import { Alert, AppState, BackHandler, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { RingingAlarmScreen } from './src/screens/RingingAlarmScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ScheduleListScreen } from './src/screens/ScheduleListScreen';
 import { ScheduleAddScreen } from './src/screens/ScheduleAddScreen';
@@ -130,13 +131,19 @@ function Allit() {
       if (activePhoto.current) return;
       const { items: actions } = await bridge.actions({ accountId });
       if (!actions.length) return;
-      const schedules = account ? await account.schedules.cached() ?? await repository.list() : await repository.list();
+      let schedules: Schedule[] | undefined;
       for (const action of actions) {
         // Older installations can still have a queued pre-alert tap.
         if (action.action === 'before') {
           await bridge.acknowledge({ accountId, key: action.key });
           continue;
         }
+        if (action.action === 'skip') {
+          await bridge.acknowledge({ accountId, key: action.key });
+          setScreen('home');
+          continue;
+        }
+        schedules ??= account ? await account.schedules.cached() ?? await repository.list() : await repository.list();
         const schedule = schedules.find(item => item.id === action.id && onDate(item, action.date));
         if (action.action === 'photo' && schedule) {
           activePhoto.current = action.key;
@@ -225,6 +232,12 @@ function Allit() {
 }
 
 export default function App() {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.origin === 'https://alarm.allit.invalid') {
+    const params = new URLSearchParams(window.location.search);
+    return <RingingAlarmScreen time={params.get('time') ?? ''} title={params.get('title') ?? ''}
+      onPhoto={() => window.location.assign('/alarm-action/photo')}
+      onSkip={() => window.location.assign('/alarm-action/skip')} />;
+  }
   return <SafeAreaProvider><StatusBar hidden/><AccountGate><AccountApp/></AccountGate></SafeAreaProvider>;
 }
 

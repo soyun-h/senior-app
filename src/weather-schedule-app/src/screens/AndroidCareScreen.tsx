@@ -1,3 +1,4 @@
+import { AlarmPhotoStages } from './AlarmPhotoStages';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { ScheduleShell } from '../components/schedule/ScheduleShell';
@@ -61,6 +62,7 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
   const retainedPhoto = useRef<string | undefined>(undefined);
   const proofCompletion = useRef<Promise<void> | undefined>(undefined);
   const [completionFailed, setCompletionFailed] = useState(false);
+  const alarmPhoto = page === 'proof' && fromAlarm;
   const testPhoto = page === 'proof' && !schedule && status?.debug === true;
   const recipient = records.guardians.find(target => target.id === primary) ??
     (records.guardians.length === 1 ? records.guardians[0] : undefined);
@@ -102,12 +104,12 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
     return () => { if (uri?.startsWith('blob:')) URL.revokeObjectURL(uri); };
   }, [photo?.uri]);
   useEffect(() => {
-    if (page === 'proof' && (fromAlarm || testPhoto) && bridge && !cameraOpened.current) {
+    if (page === 'proof' && !alarmPhoto && testPhoto && bridge && !cameraOpened.current) {
       cameraOpened.current = true;
       void run(() => capture());
     }
     // Auto-open once per proof screen and leave the shutter available for retry.
-  }, [page, fromAlarm, testPhoto]);
+  }, [page, alarmPhoto, testPhoto]);
 
   async function saveGuardian() {
     const digits = phone.replace(/[^\d+]/gu, '');
@@ -154,13 +156,24 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
     const scheduledAt = schedule ? new Date(`${day}T${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute).padStart(2, '0')}:00+09:00`).toISOString() : undefined;
     const record: Proof = { id: photo.id, scheduleId: schedule?.id ?? testScheduleId,
       date: day, title: schedule?.title ?? testTitle, savedAt: photo.capturedAt ?? now, confirmedAt: now, scheduledAt };
-    if (accountCare) setRecords(await accountCare.saveProof(record));
-    else setRecords(await updateRecords(current => current.proofs.some(item => item.id === record.id)
-      ? current : { ...current, proofs: [...current.proofs, record] }));
-    if (!accountCare) setGuardiansKnown(true);
-    retainedPhoto.current = photo.id;
-    if (accountCare) completeProof();
-    else { await onComplete(); await onDone(); }
+    if (retainedPhoto.current !== photo.id) {
+      if (accountCare) setRecords(await accountCare.saveProof(record));
+      else setRecords(await updateRecords(current => current.proofs.some(item => item.id === record.id)
+        ? current : { ...current, proofs: [...current.proofs, record] }));
+      if (!accountCare) setGuardiansKnown(true);
+      retainedPhoto.current = photo.id;
+    }
+    if (accountCare && !alarmPhoto) completeProof();
+    else {
+      try {
+        await onComplete();
+        await onDone();
+      } catch (error) {
+        if (alarmPhoto) throw new Error('사진은 보관했어요. 일정 완료를 다시 시도해 주세요.', { cause: error });
+        throw error;
+      }
+      void account?.retry().catch(() => {});
+    }
     setProof(record);
     setNotice(accountCare && schedule ? '사진을 기기에 저장했어요. 연결되면 서버에도 저장돼요.' : '사진을 이 기기에 저장했어요.');
   }
@@ -190,6 +203,39 @@ export function AndroidCareScreen({ page, status, onStatus, nativeError, navigat
       }
       back();
     });
+  }
+
+  if (alarmPhoto) {
+    return <AlarmPhotoStages
+      mission={{ name: schedule?.title ?? testTitle, time: schedule ? formatTime(schedule.hour, schedule.minute) : '' }}
+      photoUri={photo && photoSource(photo.uri)} complete={!!proof} retained={!!photo && retainedPhoto.current === photo.id}
+      busy={busy} available={!!bridge} notice={proof && notice.startsWith('사진을 ') ? '' : notice}
+      recipient={recipient?.name} hasGuardians={records.guardians.length > 0}
+      onCapture={() => void run(() => capture())}
+      onSwitch={() => setFacing(value => value === 'back' ? 'front' : 'back')}
+      onRetake={() => void run(async () => {
+        if (!photo || retainedPhoto.current === photo.id) return;
+        await bridge?.removePhoto({ accountId, id: photo.id });
+        setPhoto(undefined);
+      })}
+      onRegister={() => void run(registerProof)}
+      onClose={finishPage}
+      onShare={() => void run(async () => {
+        if (!bridge || !proof || !recipient) return;
+        if (sharing) {
+          await bridge.share({ accountId, id: proof.id, body });
+          return;
+        }
+        const at = Date.now();
+        let opened = false;
+        try {
+          ({ opened } = await bridge.compose({ accountId, id: proof.id, phone: recipient.phone, body }));
+        } finally {
+          void accountCare?.noteDraft(proof, recipient, opened, at).then(() => account?.retry()).catch(() => {});
+        }
+        setSharing(!opened);
+        setNotice(opened ? '메시지 앱에서 받는 사람과 사진을 확인해 주세요.' : '다시 누르면 시스템 공유가 열려요.');
+      })}/>;
   }
 
   return <ScheduleShell onNavigate={tab => { if (!busy && (page !== 'proof' || proof)) navigate(tab); }} form>

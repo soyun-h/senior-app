@@ -150,6 +150,7 @@ class AlarmService : Service() {
             private set
 
         internal fun start(context: Context, occurrence: Occurrence) {
+            if (AlarmActions.wasSkipped(context, occurrence)) return
             val intent = Intent(context, AlarmService::class.java).putExtra("id", occurrence.id)
                 .putExtra("title", occurrence.title).putExtra("date", occurrence.date).putExtra("due", occurrence.due)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)

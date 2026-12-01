@@ -6,7 +6,7 @@ export type ReservationOutcome = 'scheduled' | 'blocked' | 'failed' | 'unconfirm
 export type AlarmSyncResult = NativeStatus & {
   reservations?: { id: string; date: string; due: number; outcome: ReservationOutcome }[];
 };
-export type AlarmAction = { key: string; id: string; date: string; action: 'before' | 'confirm' | 'photo' };
+export type AlarmAction = { key: string; id: string; date: string; action: 'before' | 'confirm' | 'photo' | 'skip' };
 export type ProofPhoto = { id: string; uri: string; capturedAt?: number };
 type AccountScope = { accountId?: string };
 type AllitEvents = {
