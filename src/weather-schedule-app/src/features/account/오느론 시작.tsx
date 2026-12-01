@@ -3,7 +3,7 @@ import {
   Animated, BackHandler, Easing, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   Text, TextInput, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CharacterImage } from '../../components/home/CharacterImage';
 import originalChar3Outline from '../../../assets/onboarding/char3-outline.json';
 import { getCharacter } from '../avatar/characterConfig';
@@ -215,7 +215,10 @@ const FRIEND_GLOW_DURATION = 5800;
 function FriendBackdrop() {
   const progress = useRef(new Animated.Value(0)).current;
   const reducedMotion = useReducedMotion();
-  const green = `${useId().replace(/[^\w-]/g, '')}-friend-green`;
+  const gradientId = useId().replace(/[^\w-]/g, '');
+  const green = `${gradientId}-friend-green`;
+  const softGreen = `${gradientId}-friend-soft-green`;
+  const edge = `${gradientId}-friend-edge`;
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -238,18 +241,36 @@ function FriendBackdrop() {
     <Art source={art.carousel} width={WIDTH} height={366}/>
     <Animated.View testID="friend-background-glow"
       style={[styles.friendGlow, { transform: [{ rotate: angle }] }]}>
-      <Svg width={460} height={460} viewBox="0 0 460 460">
+      <Svg width={520} height={520} viewBox="0 0 520 520">
         <Defs>
-          <RadialGradient id={green} cx="37%" cy="50%" rx="41%" ry="37%">
-            <Stop offset="0" stopColor="#D9F1BE" stopOpacity={0.72}/>
-            <Stop offset="0.43" stopColor="#E1F4CD" stopOpacity={0.58}/>
-            <Stop offset="0.74" stopColor="#EEF9E5" stopOpacity={0.24}/>
-            <Stop offset="1" stopColor="#F5FBF0" stopOpacity={0}/>
+          <RadialGradient id={green} cx="27%" cy="44%" rx="51%" ry="46%">
+            <Stop offset="0" stopColor="#A6DB62" stopOpacity={0.94}/>
+            <Stop offset="0.42" stopColor="#B3E475" stopOpacity={0.86}/>
+            <Stop offset="0.69" stopColor="#C8EC9A" stopOpacity={0.62}/>
+            <Stop offset="0.88" stopColor="#E6F6C9" stopOpacity={0.3}/>
+            <Stop offset="1" stopColor="#EFF9E2" stopOpacity={0}/>
+          </RadialGradient>
+          <RadialGradient id={softGreen} cx="75%" cy="61%" rx="34%" ry="32%">
+            <Stop offset="0" stopColor="#D2F094" stopOpacity={0.66}/>
+            <Stop offset="0.57" stopColor="#E5F5BC" stopOpacity={0.42}/>
+            <Stop offset="1" stopColor="#F4FBE8" stopOpacity={0}/>
           </RadialGradient>
         </Defs>
-        <Rect width={460} height={460} fill={`url(#${green})`}/>
+        <Rect width={520} height={520} fill={`url(#${green})`}/>
+        <Rect width={520} height={520} fill={`url(#${softGreen})`}/>
       </Svg>
     </Animated.View>
+    <Svg width={WIDTH} height={366} style={StyleSheet.absoluteFill}>
+      <Defs>
+        <LinearGradient id={edge} x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0" stopColor="#fbfbfb" stopOpacity={1}/>
+          <Stop offset="0.15" stopColor="#fbfbfb" stopOpacity={0}/>
+          <Stop offset="0.83" stopColor="#fbfbfb" stopOpacity={0}/>
+          <Stop offset="1" stopColor="#fbfbfb" stopOpacity={1}/>
+        </LinearGradient>
+      </Defs>
+      <Rect width={WIDTH} height={366} fill={`url(#${edge})`}/>
+    </Svg>
   </View>;
 }
 
@@ -691,7 +712,7 @@ const styles = StyleSheet.create({
     color: '#fff', fontSize: 20, fontWeight: '700' },
   error: { color: '#8B2525', fontSize: 14, textAlign: 'center', backgroundColor: '#FFF8EE', borderRadius: 6 },
   friendBackdrop: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
-  friendGlow: rect(-50, -47, 460, 460),
+  friendGlow: rect(-80, -77, 520, 520),
   cards: { paddingHorizontal: (WIDTH - CENTER_CARD_WIDTH) / 2, paddingTop: 4, height: 366 },
   cardSlot: { width: CENTER_CARD_WIDTH, height: CENTER_CARD_HEIGHT, marginRight: CARD_STEP - CENTER_CARD_WIDTH,
     alignItems: 'center', justifyContent: 'center' },
