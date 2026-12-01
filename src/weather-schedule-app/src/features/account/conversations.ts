@@ -1,67 +1,56 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CharacterId } from '../avatar/characterTypes';
 import { browserStore, newId } from './client';
+import type { ConversationMessage, ConversationRpc } from './conversationRpc';
 
-type Message = { conversation_id: string; turn_id: string; role: 'user' | 'assistant'; content: string; created_at: string };
-type Conversation = { id: string; character_id: CharacterId; started_at: string; ended_at?: string };
-type Pending = { sessions: Conversation[]; messages: Message[] };
+type SessionHandle = Readonly<{ id: string; character: CharacterId; accountId: string }>;
+type SessionState = { generation?: string; turns: Map<string, Promise<boolean>>; completed: Set<string> };
 
 export class Conversations {
-  private queue: Promise<unknown> = Promise.resolve();
-  private readonly key: string;
-  constructor(private readonly client: SupabaseClient, private readonly user: string) { this.key = `conversations:${user}`; }
-  private async load(): Promise<Pending> {
-    const raw = await browserStore.getItem(this.key);
-    return raw ? JSON.parse(raw) as Pending : { sessions: [], messages: [] };
-  }
-  private serial<T>(work: () => Promise<T>) {
-    const run = this.queue.then(work);
-    this.queue = run.catch(() => {});
-    return run;
-  }
-  private save(pending: Pending) { return browserStore.setItem(this.key, JSON.stringify(pending)); }
+  private readonly sessions = new WeakMap<SessionHandle, SessionState>();
 
-  open(character: CharacterId): Conversation { return { id: newId(), character_id: character, started_at: new Date().toISOString() }; }
-  start(session: Conversation) { return this.serial(async () => {
-    const pending = await this.load();
-    if (!pending.sessions.some(item => item.id === session.id)) {
-      pending.sessions.push(session);
-      await this.save(pending);
-    }
-  }); }
-  record(session: Conversation, turn: string, user: string, reply?: string) { return this.serial(async () => {
-    const pending = await this.load();
-    if (!pending.sessions.some(entry => entry.id === session.id)) pending.sessions.push(session);
-    const base = { conversation_id: session.id, turn_id: turn, created_at: new Date().toISOString() };
-    const entries: Message[] = [{ ...base, role: 'user', content: user.trim().slice(0, 4096) }];
-    if (reply?.trim()) entries.push({ ...base, role: 'assistant', content: reply.trim().slice(0, 4096) });
-    for (const entry of entries) {
-      if (entry.content && !pending.messages.some(item => item.turn_id === entry.turn_id && item.role === entry.role)) pending.messages.push(entry);
-    }
-    await this.save(pending);
-  }); }
-  close(session: Conversation) { return this.serial(async () => {
-    const pending = await this.load();
-    pending.sessions = [...pending.sessions.filter(item => item.id !== session.id), { ...session, ended_at: new Date().toISOString() }];
-    await this.save(pending);
-  }); }
+  constructor(private readonly client: SupabaseClient, private readonly user: string,
+    private readonly rpc?: ConversationRpc) {}
 
-  flush() { return this.serial(async () => {
-    const pending = await this.load();
-    for (const session of [...pending.sessions]) {
-      const saved = await this.client.from('conversations').upsert({ ...session, user_id: this.user }, { onConflict: 'id' });
-      if (saved.error) continue;
-      const messages = pending.messages.filter(item => item.conversation_id === session.id);
-      if (messages.length) {
-        const result = await this.client.from('messages').upsert(messages.map(item => ({ ...item, user_id: this.user })),
-          { onConflict: 'user_id,conversation_id,turn_id,role', ignoreDuplicates: true });
-        if (result.error) continue;
-      }
-      pending.sessions = pending.sessions.filter(item => item !== session);
-      pending.messages = pending.messages.filter(item => item.conversation_id !== session.id);
-      await this.save(pending);
-    }
-  }); }
+  open(character: CharacterId): SessionHandle {
+    const handle = Object.freeze({ id: newId(), character, accountId: this.user });
+    this.sessions.set(handle, { turns: new Map(), completed: new Set() });
+    return handle;
+  }
+
+  record(handle: SessionHandle, turn: string, user: string, reply?: string) {
+    const session = this.sessions.get(handle);
+    const rpc = this.rpc;
+    if (!session || handle.accountId !== this.user || rpc?.accountId !== this.user) return Promise.resolve(false);
+    if (session.completed.has(turn)) return Promise.resolve(true);
+    const duplicate = session.turns.get(turn);
+    if (duplicate) return duplicate;
+
+    const created_at = new Date().toISOString();
+    const sending = (async () => {
+      const { consent } = await rpc.lookup();
+      if (consent.state !== 'confirmed' || (session.generation && session.generation !== consent.generation) ||
+        this.sessions.get(handle) !== session) return false;
+      session.generation = consent.generation;
+      const content = user.trim().slice(0, 4096);
+      if (!content) return false;
+      const batch: ConversationMessage[] = [{ turn_id: turn, role: 'user', content, created_at }];
+      if (reply?.trim()) batch.push({ turn_id: turn, role: 'assistant', content: reply.trim().slice(0, 4096), created_at });
+      const result = await rpc.save(handle, consent, batch);
+      if (result === 'failed') throw new Error('대화 기록을 저장하지 못했어요.');
+      if (result === 'saved') { session.completed.add(turn); return true; }
+      return false;
+    })();
+    // Keep only a transient result and ID, never message content or a deferred offline upload.
+    const tracked = sending.finally(() => { session.turns.delete(turn); });
+    session.turns.set(turn, tracked);
+    return tracked;
+  }
+
+  async close(handle: SessionHandle) { this.sessions.delete(handle); }
+
+  // Kept for the account lifecycle. Neither queue is read or replayed by the RPC path.
+  async flush() {}
 
   async history(character: CharacterId, offset = 0) {
     const result = await this.client.from('conversations').select('id,character_id,started_at,ended_at').eq('user_id', this.user)
@@ -75,6 +64,12 @@ export class Conversations {
     if (result.error) throw new Error('대화 내용을 불러오지 못했어요.');
     return result.data;
   }
-  async pendingCount() { return (await this.load()).sessions.length; }
-  clear() { return this.serial(() => browserStore.removeItem(this.key)); }
+  async pendingCount() { return 0; }
+
+  async clear({ accountDeleted = false } = {}) {
+    this.rpc?.invalidate();
+    // Preserve the existing explicit account lifecycle cleanup; the RPC never writes these keys.
+    await browserStore.removeItem(`conversations:v2:${this.user}`);
+    if (accountDeleted) await browserStore.removeItem(`conversations:${this.user}`);
+  }
 }
