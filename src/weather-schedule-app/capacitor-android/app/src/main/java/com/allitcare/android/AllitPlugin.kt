@@ -16,7 +16,10 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
@@ -35,7 +38,10 @@ import org.json.JSONArray
 import java.util.Locale
 import java.util.UUID
 
-@CapacitorPlugin(name = "Allit", permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])])
+@CapacitorPlugin(name = "Allit", permissions = [
+    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+    Permission(alias = "microphone", strings = [Manifest.permission.RECORD_AUDIO]),
+])
 class AllitPlugin : Plugin() {
     private val ringerModes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -52,10 +58,17 @@ class AllitPlugin : Plugin() {
         ContextCompat.registerReceiver(context, ringerModes, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION),
             ContextCompat.RECEIVER_EXPORTED)
         observingRinger = true
+        if (BuildConfig.DEBUG) android.util.Log.i("AllitBridge", "PLUGIN_LOADED")
     }
 
     private fun checkedScope(call: PluginCall, run: () -> Unit) = checked(call) {
-        AccountAccess.checkScope(context, call.getString("accountId"))
+        try {
+            AccountAccess.checkScope(context, call.getString("accountId"))
+        } catch (_: IllegalStateException) {
+            if (BuildConfig.DEBUG) android.util.Log.w("AllitBridge", "${call.methodName}: ACCOUNT_SCOPE_MISMATCH")
+            call.reject("Android 계정 정보가 일치하지 않아요. 다시 로그인해 주세요.", "ACCOUNT_SCOPE_MISMATCH")
+            return@checked
+        }
         run()
     }
 
@@ -63,11 +76,13 @@ class AllitPlugin : Plugin() {
         activity.runOnUiThread {
             val page = bridge.webView.url?.let(Uri::parse)
             if (page == null || (activity as? MainActivity)?.allowedPage(page) != true) {
-                call.reject("허용된 올잇 화면에서만 사용할 수 있어요.")
+                if (BuildConfig.DEBUG) android.util.Log.w("AllitBridge", "${call.methodName}: ORIGIN_REJECTED")
+                call.reject("허용된 올잇 화면에서만 사용할 수 있어요.", "ORIGIN_REJECTED")
                 return@runOnUiThread
             }
             try { run() }
             catch (error: Exception) {
+                if (BuildConfig.DEBUG) android.util.Log.w("AllitBridge", "${call.methodName}: ${error.javaClass.simpleName}")
                 if (error is IllegalStateException && !error.message.isNullOrBlank()) call.reject(error.message)
                 else call.reject("휴대전화 기능을 실행하지 못했어요. 설정을 확인해 주세요.", error)
             }
@@ -83,6 +98,13 @@ class AllitPlugin : Plugin() {
     }
 
     @PluginMethod fun status(call: PluginCall) = checked(call) { call.resolve(state()) }
+
+    @PluginMethod fun diagnostics(call: PluginCall) = checked(call) {
+        check(BuildConfig.DEBUG)
+        val matches = runCatching { AccountAccess.checkScope(context, call.getString("accountId")) }.isSuccess
+        android.util.Log.i("AllitBridge", "DIAGNOSTICS: originAllowed=true accountMatches=$matches")
+        call.resolve(JSObject().put("originAllowed", true).put("accountMatches", matches))
+    }
 
     @PluginMethod fun authGet(call: PluginCall) = checked(call) {
         call.resolve(JSObject().put("value", AccountAccess.get(context, call.getString("key").orEmpty())))
@@ -122,11 +144,18 @@ class AllitPlugin : Plugin() {
         for (index in 0 until plans.length()) {
             val schedule = plans.getJSONObject(index)
             if (schedule.getBoolean("notificationsEnabled") && schedule.getString("notificationMethod") in setOf("alarm", "video-call")) {
+                if (schedule.getString("notificationMethod") == "video-call") {
+                    schedule.put("alarmCharacter", call.getString("characterId") ?: "char1")
+                }
                 enabled.put(schedule)
             }
         }
-        AlarmScheduler.replace(context, enabled.toString())
-        call.resolve(state())
+        val reservations = JSONArray()
+        for ((occurrence, outcome) in AlarmScheduler.replace(context, enabled.toString(), force = call.getBoolean("force", false) == true)) {
+            reservations.put(JSObject().put("id", occurrence.id).put("date", occurrence.date)
+                .put("due", occurrence.due).put("outcome", outcome))
+        }
+        call.resolve(state().put("reservations", reservations))
     }
 
     @PluginMethod fun requestNotifications(call: PluginCall) = checked(call) {
@@ -136,7 +165,6 @@ class AllitPlugin : Plugin() {
     }
 
     @PermissionCallback private fun notificationPermission(call: PluginCall) = checked(call) {
-        AlarmScheduler.restore(context)
         call.resolve(state())
     }
 
@@ -154,6 +182,10 @@ class AllitPlugin : Plugin() {
     }
 
     @PluginMethod fun actions(call: PluginCall) = checkedScope(call) { call.resolve(JSObject().put("items", AlarmActions.all(context))) }
+    @PluginMethod fun resolveVideoCall(call: PluginCall) = checkedScope(call) {
+        AlarmActions.resolveCall(context, call.getString("key").orEmpty(), call.getString("decision").orEmpty())
+        call.resolve()
+    }
     @PluginMethod fun acknowledge(call: PluginCall) = checkedScope(call) {
         AlarmActions.remove(context, call.getString("key").orEmpty()); call.resolve()
     }
@@ -167,7 +199,10 @@ class AllitPlugin : Plugin() {
     }
 
     override fun handleOnNewIntent(intent: Intent) { notifyListeners("changed", JSObject()) }
-    override fun handleOnResume() { notifyListeners("changed", JSObject()) }
+    override fun handleOnResume() {
+        voicePaused = false
+        notifyListeners("changed", JSObject())
+    }
 
     @PluginMethod fun pickContact(call: PluginCall) = checkedScope(call) {
         // The provider grants temporary access to the selected phone row, including the selected number.
@@ -304,6 +339,7 @@ class AllitPlugin : Plugin() {
     private var voice: TextToSpeech? = null
     private var voiceReady = false
     private var speech: Pair<String, PluginCall>? = null
+    private var speechDeadline: Runnable? = null
 
     private fun isVoicePlaybackAllowed(): Boolean {
         val audio = context.getSystemService(AudioManager::class.java)
@@ -331,13 +367,120 @@ class AllitPlugin : Plugin() {
         call?.resolve(if (result.resultCode == Activity.RESULT_OK && text != null) JSObject().put("text", text) else JSObject())
     }
 
+    private var recognition: SpeechRecognizer? = null
+    private var recognitionCall: PluginCall? = null
+    private var recognitionDeadline: Runnable? = null
+
+    private var voicePaused = false
+    private var microphoneRequestPending = false
+
+    private fun microphoneStatus() = JSObject().put("granted", getPermissionState("microphone") == PermissionState.GRANTED)
+
+    @PluginMethod fun homeMicrophoneStatus(call: PluginCall) = checked(call) {
+        call.resolve(microphoneStatus())
+    }
+
+    @PluginMethod fun requestHomeMicrophone(call: PluginCall) = checked(call) {
+        check(!voicePaused && !microphoneRequestPending) { "마이크 권한 안내가 끝난 뒤 다시 시도해 주세요." }
+        if (getPermissionState("microphone") == PermissionState.GRANTED) call.resolve(microphoneStatus())
+        else {
+            microphoneRequestPending = true
+            try { requestPermissionForAlias("microphone", call, "homeMicrophonePermission") }
+            catch (error: Exception) { microphoneRequestPending = false; throw error }
+        }
+    }
+
+    @PermissionCallback private fun homeMicrophonePermission(call: PluginCall) {
+        microphoneRequestPending = false
+        checked(call) { call.resolve(microphoneStatus()) }
+    }
+
+    @PluginMethod fun recognizeOnHome(call: PluginCall) = checked(call) {
+        check(!voicePaused && !microphoneRequestPending) { "홈 화면이 활성화된 뒤 다시 시도해 주세요." }
+        check(recognitionCall == null && speech == null) { "기존 음성 입력이나 재생이 끝난 뒤 다시 시도해 주세요." }
+        check(getPermissionState("microphone") == PermissionState.GRANTED) { "설정에서 마이크 권한을 확인해 주세요." }
+        check(SpeechRecognizer.isRecognitionAvailable(context)) { "한국어 음성 인식을 사용할 수 없어요. 글로 입력해 주세요." }
+        recognitionCall = call
+        startRecognition(call)
+    }
+
+    private fun startRecognition(call: PluginCall) {
+        try {
+            val input = SpeechRecognizer.createSpeechRecognizer(context)
+            recognition = input
+            fun alive() = recognition === input && recognitionCall === call
+            fun progress(phase: String, text: String? = null) {
+                if (alive()) notifyListeners("recognitionProgress", JSObject()
+                    .put("key", call.getString("key")).put("phase", phase).put("text", text))
+            }
+            fun text(data: Bundle?) = data?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            input.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = progress("listening")
+                override fun onBeginningOfSpeech() = progress("listening")
+                override fun onPartialResults(partialResults: Bundle?) = progress("partial", text(partialResults))
+                override fun onEndOfSpeech() = progress("processing")
+                override fun onResults(results: Bundle?) { if (alive()) finishRecognition(text(results)) }
+                override fun onError(error: Int) {
+                    if (!alive()) return
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        finishRecognition()
+                        return
+                    }
+                    finishRecognition(error = when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "마이크 권한을 확인한 뒤 다시 시도해 주세요."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "음성 인식 연결을 확인한 뒤 다시 시도해 주세요."
+                        else -> "음성을 인식하지 못했어요. 다시 말하거나 글로 입력해 주세요."
+                    })
+                }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            recognitionDeadline = Runnable {
+                if (alive()) finishRecognition(error = "음성 인식이 응답하지 않아요.")
+            }.also { bridge.webView.postDelayed(it, 45_000) }
+            input.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            })
+        } catch (error: Exception) {
+            finishRecognition(error = "음성 인식을 시작하지 못했어요. 다시 시도해 주세요.")
+        }
+    }
+
+    private fun finishRecognition(text: String? = null, error: String? = null) {
+        val call = recognitionCall ?: return
+        val input = recognition
+        recognitionCall = null
+        recognition = null
+        recognitionDeadline?.let { bridge.webView.removeCallbacks(it) }
+        recognitionDeadline = null
+        runCatching { input?.cancel() }
+        runCatching { input?.destroy() }
+        if (error == null) call.resolve(JSObject().put("text", text)) else call.reject(error)
+    }
+
+    @PluginMethod fun stopHomeRecognition(call: PluginCall) = checked(call) {
+        if (recognitionCall?.getString("key") == call.getString("key")) finishRecognition()
+        call.resolve()
+    }
+
     @PluginMethod fun speak(call: PluginCall) = checked(call) {
+        check(!voicePaused) { "홈 화면이 활성화된 뒤 다시 시도해 주세요." }
+        check(recognitionCall == null) { "음성 입력이 끝난 뒤 답변을 읽을 수 있어요." }
         val text = call.getString("text").orEmpty()
         require(text.isNotBlank() && text.length <= TextToSpeech.getMaxSpeechInputLength())
         if (!isVoicePlaybackAllowed()) { call.resolve(); return@checked }
         endSpeech()
         val id = UUID.randomUUID().toString()
         speech = id to call
+        speechDeadline = Runnable {
+            if (speech?.first == id) {
+                voice?.stop()
+                endSpeech("음성 재생을 완료하지 못했어요.")
+            }
+        }.also { bridge.webView.postDelayed(it, maxOf(15_000L, text.length * 320L)) }
         if (voiceReady) startSpeech(text, id) else {
             voice?.shutdown()
             voice = TextToSpeech(context) { result -> activity.runOnUiThread {
@@ -354,8 +497,19 @@ class AllitPlugin : Plugin() {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         voice?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String) {}
+            override fun onStart(utteranceId: String) = progress(utteranceId, "start")
+            override fun onRangeStart(utteranceId: String, start: Int, end: Int, frame: Int) =
+                progress(utteranceId, "range", start, end)
+            private fun progress(id: String, phase: String, start: Int? = null, end: Int? = null) {
+                activity.runOnUiThread {
+                    val current = speech?.takeIf { it.first == id }?.second ?: return@runOnUiThread
+                    val key = current.getString("key") ?: return@runOnUiThread
+                    notifyListeners("speechProgress", JSObject().put("key", key).put("phase", phase)
+                        .put("start", start).put("end", end))
+                }
+            }
             override fun onDone(utteranceId: String) = finish(utteranceId, null)
+            override fun onStop(utteranceId: String, interrupted: Boolean) = finish(utteranceId, null)
             @Suppress("OVERRIDE_DEPRECATION") override fun onError(utteranceId: String) = finish(utteranceId, "음성 재생에 실패했어요.")
             private fun finish(id: String, error: String?) { activity.runOnUiThread { if (speech?.first == id) endSpeech(error) } }
         })
@@ -365,11 +519,24 @@ class AllitPlugin : Plugin() {
     private fun endSpeech(error: String? = null) {
         val call = speech?.second ?: return
         speech = null
+        speechDeadline?.let { bridge.webView.removeCallbacks(it) }
+        speechDeadline = null
         if (error == null) call.resolve() else call.reject(error)
     }
 
-    @PluginMethod fun stopVoice(call: PluginCall) = checked(call) { voice?.stop(); endSpeech(); call.resolve() }
+    @PluginMethod fun stopVoice(call: PluginCall) = checked(call) {
+        val key = call.getString("key")
+        if (key == null || speech?.second?.getString("key") == key) { voice?.stop(); endSpeech() }
+        call.resolve()
+    }
+    override fun handleOnPause() {
+        voicePaused = true
+        finishRecognition()
+        voice?.stop()
+        endSpeech()
+    }
     override fun handleOnDestroy() {
+        finishRecognition()
         if (observingRinger) context.unregisterReceiver(ringerModes)
         observingRinger = false
         endSpeech()

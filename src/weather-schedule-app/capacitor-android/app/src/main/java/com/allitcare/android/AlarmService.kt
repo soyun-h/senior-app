@@ -44,7 +44,8 @@ class AlarmService : Service() {
             if (current?.key == intent.getStringExtra("key")) finishCurrent()
         } else if (id != null) {
             val occurrence = Occurrence(id, intent.getStringExtra("date").orEmpty(), intent.getLongExtra("due", 0),
-                intent.getStringExtra("title").orEmpty(), 0)
+                intent.getStringExtra("title").orEmpty(), intent.getBooleanExtra("videoCall", false),
+                intent.getStringExtra("character") ?: "char1")
             if (current == null) play(occurrence)
             else if (current?.key != occurrence.key && queue.none { it.key == occurrence.key }) queue.addLast(occurrence)
         } else if (current == null) stopSelf()
@@ -56,8 +57,9 @@ class AlarmService : Service() {
         val visibleActivity = MainActivity.foregroundActivity()
         startForeground(NOTIFICATION_ID, notification(occurrence, fullScreen = visibleActivity == null))
         vibrate()
-        val sound = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val ringtoneType = if (occurrence.videoCall) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_ALARM
+        val sound = RingtoneManager.getActualDefaultRingtoneUri(this, ringtoneType)
+            ?: RingtoneManager.getDefaultUri(ringtoneType)
         try {
             val audio = MediaPlayer().also { player = it }
             audio.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
@@ -150,8 +152,10 @@ class AlarmService : Service() {
             private set
 
         internal fun start(context: Context, occurrence: Occurrence) {
+            if (AlarmActions.wasSkipped(context, occurrence)) return
             val intent = Intent(context, AlarmService::class.java).putExtra("id", occurrence.id)
                 .putExtra("title", occurrence.title).putExtra("date", occurrence.date).putExtra("due", occurrence.due)
+                .putExtra("videoCall", occurrence.videoCall).putExtra("character", occurrence.character)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
         }
 

@@ -30,8 +30,11 @@ select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222'
 insert into public.guardians(id,user_id,name,phone_number) values ('99999999-9999-4999-8999-999999999991', auth.uid(),'B guardian','01000000000');
 insert into public.schedules(id,user_id,title,schedule_type,scheduled_time,recurrence_rule,reminder_minutes,notification_method,notifications_enabled)
 values ('99999999-9999-4999-8999-999999999992',auth.uid(),'B schedule','general','10:00','{"mode":"once","date":"2026-11-20"}',5,'alarm',true);
+-- Seed pre-consent rows as a fixture owner; ordinary direct writes are forbidden.
+reset role;
 insert into public.conversations(id,user_id,character_id) values ('99999999-9999-4999-8999-999999999993',auth.uid(),'char1');
 insert into public.messages(user_id,conversation_id,turn_id,role,content) values (auth.uid(),'99999999-9999-4999-8999-999999999993',gen_random_uuid(),'user','B message');
+set local role authenticated;
 insert into storage.objects(bucket_id,owner_id,name) values ('verification-photos',auth.uid()::text,
  '22222222-2222-4222-8222-222222222222/2026/11/99999999-9999-4999-8999-999999999994.jpg');
 insert into public.photos (id,user_id,schedule_title,storage_path,captured_at,file_size,mime_type)

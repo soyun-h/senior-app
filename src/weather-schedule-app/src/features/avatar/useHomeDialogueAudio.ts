@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioSource } from 'expo-audio';
 import { Platform } from 'react-native';
 import { android } from '../android/bridge';
@@ -8,7 +8,7 @@ import { usePreferences } from '../settings/usePreferences';
 /** waiting: 재생 전(웹 자동 재생이 막힌 경우 포함), speaking: 말하는 중, done: 대사 끝 */
 export type SpeechPhase = 'waiting' | 'speaking' | 'done';
 
-export function useHomeDialogueAudio(source: AudioSource) {
+export function useHomeDialogueAudio(source: AudioSource, autoplay = true) {
   const player = useAudioPlayer(source, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [done, setDone] = useState(false);
@@ -17,6 +17,7 @@ export function useHomeDialogueAudio(source: AudioSource) {
   useEffect(() => {
     try { player.volume = voiceVolume(prefs); player.setPlaybackRate(voiceRate(prefs)); } catch {}
   }, [player, prefs]);
+  const revision = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -32,16 +33,17 @@ export function useHomeDialogueAudio(source: AudioSource) {
     };
     const ringer = android?.addListener('voiceOutputChanged', () => void check(false));
     const resume = android?.addListener('changed', () => void check(false));
-    if (Platform.OS === 'web') void check(true);
-    else void setAudioModeAsync({ playsInSilentMode: false }).then(() => check(true), () => check(true));
+    if (Platform.OS === 'web') void check(autoplay);
+    else void setAudioModeAsync({ playsInSilentMode: false }).then(() => check(autoplay), () => check(autoplay));
 
     return () => {
       active = false;
+      revision.current++;
       void ringer?.then(listener => listener.remove()).catch(() => {});
       void resume?.then(listener => listener.remove()).catch(() => {});
       player.pause();
     };
-  }, [player]);
+  }, [autoplay, player]);
 
   const speaking = status.playing && status.currentTime > 0 && !done;
   useEffect(() => {
@@ -56,15 +58,22 @@ export function useHomeDialogueAudio(source: AudioSource) {
     return () => clearInterval(timer);
   }, [player, speaking]);
 
+  const stop = useCallback(() => {
+    revision.current++;
+    player.pause();
+  }, [player]);
+
   const replay = useCallback(() => {
+    const request = ++revision.current;
     void (async () => {
       if (android && !(await android.voicePlaybackAllowed()).allowed) return;
+      if (request !== revision.current) return;
       setDone(false);
       await player.seekTo(0);
-      player.play();
+      if (request === revision.current) player.play();
     })().catch(() => {});
   }, [player]);
 
   const phase: SpeechPhase = done ? 'done' : speaking ? 'speaking' : 'waiting';
-  return { phase, replay };
+  return { phase, replay, stop };
 }

@@ -79,7 +79,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         await android?.accountScope({});
         if (result.error?.code === 'user_not_found') {
           const id = current.user.id;
-          await Promise.allSettled([android?.purgeAccountFiles({ id }), clearPrimaryGuardian(id, cloudOrigin), ...['schedules', 'care', 'conversations', 'profile']
+          await Promise.allSettled([android?.purgeAccountFiles({ id }), clearPrimaryGuardian(id, cloudOrigin), ...['schedules', 'care', 'conversations', 'conversations:v2', 'profile']
             .map(key => browserStore.removeItem(`${key}:${id}`))]);
         }
         if (mounted) setSession(null);
@@ -96,6 +96,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     }).catch(error => { if (mounted) { setWaiting(false); setNotice(error.message); } });
     const auth = client.auth.onAuthStateChange((_event, value) => { if (mounted) setSession(value); });
     const native = android?.addListener('changed', resume);
+    void native?.catch(() => {});
     void client.auth.getSession().then(async result => {
       if (!mounted) return;
       let current = result.data.session;
@@ -111,7 +112,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     }).catch(() => { if (mounted) setNotice('저장된 로그인 정보를 읽지 못했어요.'); })
       .finally(() => { if (mounted) setReady(true); });
     window.addEventListener('online', online);
-    return () => { mounted = false; auth.data.subscription.unsubscribe(); window.removeEventListener('online', online); void native?.then(listener => listener.remove()); };
+    return () => { mounted = false; auth.data.subscription.unsubscribe(); window.removeEventListener('online', online); void native?.then(listener => listener.remove()).catch(() => {}); };
   }, []);
 
   const id = session && singleProvider(session) ? session.user.id : undefined;
@@ -122,7 +123,13 @@ export function AccountGate({ children }: { children: ReactNode }) {
     setScopeFailed(false);
     void Promise.resolve(android?.accountScope({ id })).then(() => {
       if (mounted) setScope(scopeKey);
-    }).catch(() => { if (mounted) { setScopeFailed(true); setNotice('Android 계정 저장소를 열지 못했어요.'); } });
+    }).catch(error => {
+      if (!mounted) return;
+      setScopeFailed(true);
+      const code = error?.code === 'ORIGIN_REJECTED' ? ' (ORIGIN_REJECTED)'
+        : error instanceof Error && error.message.includes('PLUGIN_UNAVAILABLE') ? ' (PLUGIN_UNAVAILABLE)' : '';
+      setNotice(`Android 계정 저장소를 열지 못했어요.${code}`);
+    });
     return () => { mounted = false; };
   }, [id, ready, scopeKey, retryScope]);
 
@@ -232,7 +239,8 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     resume();
     window.addEventListener('online', resume);
     const native = android?.addListener('changed', resume);
-    return () => { live = false; window.removeEventListener('online', resume); void native?.then(listener => listener.remove()); };
+    void native?.catch(() => {});
+    return () => { live = false; window.removeEventListener('online', resume); void native?.then(listener => listener.remove()).catch(() => {}); };
   }, [client, id, profileKey, retry]);
 
   useEffect(() => {
@@ -247,9 +255,9 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
     return () => { live = false; };
   }, [legacyPromptKey]);
 
-  async function clearLocal() {
+  async function clearLocal(accountDeleted = false) {
     await android?.accountScope({});
-    await Promise.all([schedules.clear(), care.clear(), conversations.clear(), browserStore.removeItem(profileKey), android?.purgeAccountFiles({ id })]);
+    await Promise.all([schedules.clear(), care.clear(), conversations.clear({ accountDeleted }), browserStore.removeItem(profileKey), android?.purgeAccountFiles({ id })]);
   }
   async function signOut() {
     await Promise.allSettled([schedules.list(), retry()]);
@@ -262,7 +270,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   async function remove() {
     const result = await client.functions.invoke<{ deleted: boolean }>('delete-account', { body: {} });
     if (result.error || !result.data?.deleted) throw new Error('계정 삭제를 완료하지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
-    await clearLocal();
+    await clearLocal(true);
     await clearPrimaryGuardian(id, cloudOrigin);
     await browserStore.removeItem(legacyPromptKey);
     await client.auth.signOut({ scope: 'local' }).catch(() => {});

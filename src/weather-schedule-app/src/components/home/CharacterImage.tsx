@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Svg, { ClipPath, Defs, Image, Path } from 'react-native-svg';
 import { imageFor, outlineKey, resolvePose } from '../../features/avatar/characterAssets';
 import outlines from '../../features/avatar/characterOutlines.json';
@@ -13,32 +14,42 @@ interface CharacterImageProps {
   label?: string;
 }
 
-/** 캐릭터 자세 이미지를 윤곽선대로 잘라 배경 없이 그린다. */
+/** Keep the character's bundled idle pose visible until the requested pose has loaded. */
 export function CharacterImage({ characterId, pose = 'idle', label }: CharacterImageProps) {
-  const clipId = `character-${useId()}`;
   const resolved = resolvePose(characterId, pose);
-  const outline = characterOutlines[outlineKey(characterId, resolved)] ?? characterOutlines[`${characterId}_idle`]!;
+  return <CharacterPose key={characterId} characterId={characterId} pose={resolved} label={label}/>;
+}
 
+function CharacterPose({ characterId, pose, label }: Required<Pick<CharacterImageProps, 'characterId' | 'pose'>> & Pick<CharacterImageProps, 'label'>) {
+  const [loaded, setLoaded] = useState<Pose>();
+  const [previousPose, setPreviousPose] = useState(pose);
+  if (previousPose !== pose) { setPreviousPose(pose); setLoaded(undefined); }
+  const showPose = previousPose === pose && pose !== 'idle' && loaded === pose;
+  return <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={label}>
+    <View style={[StyleSheet.absoluteFill, showPose && styles.hidden]}>
+      <PoseArtwork characterId={characterId} pose="idle"/>
+    </View>
+    {pose !== 'idle' && <View style={[StyleSheet.absoluteFill, !showPose && styles.hidden]}>
+      <PoseArtwork key={pose} characterId={characterId} pose={pose} onLoad={() => setLoaded(pose)}/>
+    </View>}
+  </View>;
+}
+
+function PoseArtwork({ characterId, pose, onLoad }: { characterId: CharacterId; pose: Pose; onLoad?: () => void }) {
+  const clipId = `character-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const outline = characterOutlines[outlineKey(characterId, pose)] ?? characterOutlines[`${characterId}_idle`]!;
   return (
-    <Svg
-      accessibilityLabel={label}
-      width="100%"
-      height="100%"
-      viewBox={`0 0 ${outline.width} ${outline.height}`}
-      preserveAspectRatio="xMidYMax meet"
-    >
+    <Svg width="100%" height="100%" viewBox={`0 0 ${outline.width} ${outline.height}`}
+      preserveAspectRatio="xMidYMax meet">
       <Defs>
         <ClipPath id={clipId}>
-          <Path d={outline.path} clipRule="evenodd" />
+          <Path d={outline.path} clipRule="evenodd"/>
         </ClipPath>
       </Defs>
-      <Image
-        href={imageFor(characterId, resolved)}
-        width={outline.width}
-        height={outline.height}
-        preserveAspectRatio="xMidYMid meet"
-        clipPath={`url(#${clipId})`}
-      />
+      <Image href={imageFor(characterId, pose)} width={outline.width} height={outline.height}
+        preserveAspectRatio="xMidYMid meet" clipPath={`url(#${clipId})`} onLoad={onLoad}/>
     </Svg>
   );
 }
+
+const styles = StyleSheet.create({ hidden: { opacity: 0 } });
