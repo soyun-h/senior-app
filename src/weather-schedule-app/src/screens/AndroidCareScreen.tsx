@@ -5,6 +5,7 @@ import { ScheduleShell } from '../components/schedule/ScheduleShell';
 import { ScheduleText as Text } from '../components/schedule/ScheduleText';
 import { ScheduleAsset } from '../components/schedule/ScheduleAsset';
 import { android, photoSource, type NativeStatus, type ProofPhoto } from '../features/android/bridge';
+import { webCamera, webDeviceAvailable } from '../features/web/webDevice';
 import { emptyRecords, loadPrimaryGuardian, loadRecords, savePrimaryGuardian, updateRecords, type Guardian, type Proof } from '../features/android/careStorage';
 import { getCharacter } from '../features/avatar/characterConfig';
 import { dateKeyAt, formatDate, formatTime, type Schedule } from '../features/schedules/model';
@@ -44,6 +45,11 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
   onDone: () => Promise<void>; fromAlarm: boolean;
 }) {
   const bridge = android;
+  // 사진 인증 카메라: 앱에서는 Android 카메라, 웹에서는 갤러리에서 고르기(문한나, features/web/webDevice.ts)
+  const camera = bridge ? {
+    take: (facing: 'front' | 'back') => bridge.takePhoto({ accountId, facing }),
+    remove: (id: string) => bridge.removePhoto({ accountId, id }),
+  } : webDeviceAvailable() ? { take: () => webCamera.take(), remove: webCamera.remove } : undefined;
   const account = useAccount();
   const accountId = account?.id;
   const accountCare = account?.care;
@@ -97,12 +103,13 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
   }, [page, accountId]);
 
   async function capture(selected: 'front' | 'back' = facing) {
-    if (!bridge) return;
-    const image = await bridge.takePhoto({ accountId, facing: selected });
+    if (!camera) return;
+    const image = await camera.take(selected);
+    if (!image) return;
     if (!image.id || !image.uri) return;
     const previous = photo;
     setPhoto({ id: image.id, uri: image.uri, capturedAt: image.capturedAt });
-    if (previous && !proof && retainedPhoto.current !== previous.id) await bridge.removePhoto({ accountId, id: previous.id });
+    if (previous && !proof && retainedPhoto.current !== previous.id) await camera.remove(previous.id);
   }
 
   useEffect(() => {
@@ -118,7 +125,9 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
   }, [accountCare, accountId, page]);
   useEffect(() => {
     const uri = photo?.uri;
-    return () => { if (uri?.startsWith('blob:')) URL.revokeObjectURL(uri); };
+    // 웹에서 고른 사진은 공유·업로드 때 다시 쓰므로 webDevice가 지울 때 정리한다.
+    const web = photo?.id.startsWith('web-');
+    return () => { if (uri?.startsWith('blob:') && !web) URL.revokeObjectURL(uri); };
   }, [photo?.uri]);
   useEffect(() => {
     if (page === 'proof' && !alarmPhoto && testPhoto && bridge && !cameraOpened.current) {
@@ -212,7 +221,7 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
 
   function finishPage() {
     void run(async () => {
-      if (page === 'proof' && photo && !proof && retainedPhoto.current !== photo.id) await bridge?.removePhoto({ accountId, id: photo.id });
+      if (page === 'proof' && photo && !proof && retainedPhoto.current !== photo.id) await camera?.remove(photo.id);
       if (page === 'proof') {
         if (completionFailed) { completeProof(); return; }
         if (proofCompletion.current) await proofCompletion.current;
@@ -226,19 +235,25 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
     return <AlarmPhotoStages
       mission={{ name: schedule?.title ?? testTitle, time: schedule ? formatTime(schedule.hour, schedule.minute) : '' }}
       photoUri={photo && photoSource(photo.uri)} complete={!!proof} retained={!!photo && retainedPhoto.current === photo.id}
-      busy={busy} available={!!bridge} notice={proof && notice.startsWith('사진을 ') ? '' : notice}
+      busy={busy} available={!!camera} notice={proof && notice.startsWith('사진을 ') ? '' : notice}
       recipient={recipient?.name} hasGuardians={records.guardians.length > 0}
       onCapture={() => void run(() => capture())}
       onSwitch={() => setFacing(value => value === 'back' ? 'front' : 'back')}
       onRetake={() => void run(async () => {
         if (!photo || retainedPhoto.current === photo.id) return;
-        await bridge?.removePhoto({ accountId, id: photo.id });
+        await camera?.remove(photo.id);
         setPhoto(undefined);
       })}
       onRegister={() => void run(registerProof)}
       onClose={finishPage}
       onShare={() => void run(async () => {
-        if (!bridge || !proof || !recipient) return;
+        if (!proof || !recipient) return;
+        if (!bridge) {
+          // 웹: 공유하기 창(카톡·문자 등)으로 사진을 보낸다.
+          const shared = await webCamera.share(proof.id, body);
+          setNotice(shared ? `${recipient.name}님에게 보낼 앱을 골라 주세요.` : '이 브라우저에서는 공유하기 창을 열 수 없어요. 휴대전화 브라우저에서 열어 주세요.');
+          return;
+        }
         if (sharing) {
           await bridge.share({ accountId, id: proof.id, body });
           return;
@@ -285,7 +300,7 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
       );
     }
     const info = status?.nextAlarmAt ? `다음 알람 ${alarmTime.format(status.nextAlarmAt)}`
-      : bridge ? '' : '휴대전화 알람과 카메라는 Android용 올잇에서 사용할 수 있어요.';
+      : bridge ? '' : '웹에서는 이 화면을 열어 둔 동안 알람이 울리고, 사진은 갤러리에서 골라요.';
     return <SettingsMenu onBack={finishPage} busy={busy} notice={notice || nativeError || info} extra={extra}
       open={target => { if (!account && (target === 'account' || target === 'avatar' || target === 'memory')) setNotice('로그인하면 회원정보, 캐릭터, 대화 기억을 바꿀 수 있어요.'); else open(target); }}
       loginLabel={login} onLogout={account ? () => void run(account.signOut) : undefined}
@@ -317,7 +332,7 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
         <Text style={styles.heading}>{schedule?.title ?? testTitle}</Text>
         {!!photo && <Image accessibilityLabel="촬영한 사진 미리보기" source={{ uri: photoSource(photo.uri) }} style={styles.preview}/>}
         <Button title={facing === 'back' ? '전면 카메라로 전환' : '후면 카메라로 전환'} disabled={busy} onPress={() => setFacing(facing === 'back' ? 'front' : 'back')}/>
-        <Button title={photo ? '재촬영' : '사진 촬영'} disabled={busy || !bridge} onPress={() => void run(() => capture())}/>
+        <Button title={photo ? '재촬영' : bridge ? '사진 촬영' : '사진 고르기'} disabled={busy || !camera} onPress={() => void run(() => capture())}/>
         {(schedule || testPhoto) && <Button title="등록하기" disabled={busy || !photo} onPress={() => void run(registerProof)}/>}
         <Button title="촬영 취소" disabled={busy} onPress={finishPage}/>
       </Panel>}
@@ -326,8 +341,8 @@ export function AndroidCareScreen({ page, status, characterId, onStatus, nativeE
         {records.proofs.map(record => <Panel key={record.id}>
           <Text style={styles.heading}>{record.title}</Text><Text style={styles.text}>{formatDate(record.date)}</Text>
           {accountCare && record.scheduleId !== testScheduleId && <Text style={styles.text}>{record.uploadedAt ? '서버 저장 완료' : '업로드 대기'}</Text>}
-          <Button title={`${record.title} 사진 보기`} disabled={(!bridge && !accountCare) || busy} onPress={() => void run(async () => {
-            const image = accountCare ? await accountCare.photo(record.id) : await bridge?.photo({ accountId, id: record.id });
+          <Button title={`${record.title} 사진 보기`} disabled={(!camera && !accountCare) || busy} onPress={() => void run(async () => {
+            const image = accountCare ? await accountCare.photo(record.id) : bridge ? await bridge.photo({ accountId, id: record.id }) : await webCamera.photo(record.id);
             if (image) {
               setPhoto(image); setProof(record); setMessage(undefined); setSharing(false);
             }

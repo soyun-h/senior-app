@@ -77,6 +77,8 @@
 
 통합 PR: [#4 문한나: 개인 회고·기여 기록 + 캐릭터 작업](https://github.com/soyun-h/senior-app/pull/4) (`문한나/design-refinement` → `integration`)
 
+통합 PR: [#7 김가은 님 디자인 보강(#5)을 integration에 맞춰 병합](https://github.com/soyun-h/senior-app/pull/7) — 겹친 6개 파일을 문한나 브랜치에서 맞춰 병합
+
 전체 커밋 목록: [문한나/design-refinement 커밋 기록](https://github.com/soyun-h/senior-app/commits/%EB%AC%B8%ED%95%9C%EB%82%98/design-refinement)
 
 ## 최종 결과
@@ -87,6 +89,7 @@
 - 생일·설날·추석에는 첫 대사 뒤에 이벤트 인사와 이미지(케이크·한복)가 잠깐 나온다. 생일은 어르신이 입력한 생년월일의 월·일로 판단한다.
 - 설정 화면은 피그마 디자인(회원정보·캐릭터·보기·듣기·대화 기억·가족정보·문의사항)으로 정리했고, 어르신이 글자 크기와 캐릭터 목소리 빠르기·크기를 직접 고를 수 있다.
 - 앱 포스터와 로고의 최종 디자인을 마무리했다.
+- 웹(브라우저)에서도 시연할 수 있게, 사진 인증은 갤러리에서 고르기(1MB 이하로 줄여 서버 저장), 알람은 화면을 열어 둔 동안 정각에 캐릭터 영상통화 화면, 가족 공유는 공유하기 창으로 연결했다. Android 앱은 기존 기능을 그대로 쓴다 (`src/features/web/webDevice.ts`).
 
 ## 남은 일
 
