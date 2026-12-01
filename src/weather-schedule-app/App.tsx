@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Alert, AppState, BackHandler, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActiveVideoCall, VideoCallView, alarmCharacter } from './src/screens/VideoCallAlarm';
 import { RingingAlarmScreen } from './src/screens/RingingAlarmScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ScheduleListScreen } from './src/screens/ScheduleListScreen';
@@ -11,10 +12,10 @@ import { ScheduleProvider, useSchedules } from './src/features/schedules/Schedul
 import { AndroidCareScreen, type CarePage } from './src/screens/AndroidCareScreen';
 import { createAlarmSync, reservationOutcome } from './src/features/android/alarmSync';
 import { android, type AlarmAction, type NativeStatus } from './src/features/android/bridge';
-import { dateKeyAt, onDate, type Schedule } from './src/features/schedules/model';
+import { dateKeyAt, formatTime, onDate, type Schedule } from './src/features/schedules/model';
 import type { BottomTabId } from './src/navigation/bottomTabs';
 import { AccountGate, useAccount } from './src/features/account/Account';
-type Screen = BottomTabId | 'schedule-add' | CarePage;
+type Screen = BottomTabId | 'video-call' | 'schedule-add' | CarePage;
 
 // Compatibility with the existing settings row until the settings redesign is integrated.
 function ignoreRetiredVoiceMenu() {}
@@ -22,6 +23,7 @@ function ignoreRetiredVoiceMenu() {}
 function Allit() {
   const account = useAccount();
   const accountId = account?.id;
+  const characterId = account?.profile.character;
   const { items, loading, loadError, repository, accept } = useSchedules();
   const [registrationNotice,setRegistrationNotice]=useState(false);
   const [saving,setSaving]=useState(false);
@@ -57,14 +59,14 @@ function Allit() {
       const cached = await cloudSchedules.cached();
       if (cached === null) throw new Error('No current schedule snapshot');
       return cached;
-    }, (schedules, force) => bridge.sync({ accountId, schedules, force }), result => {
+    }, (schedules, force) => bridge.sync({ accountId, schedules, force, characterId }), result => {
       statusRevision.current++;
       if (result) applyNativeStatus(result);
       setAlarmError(result ? '' : 'Android 알람 예약 상태를 확인하지 못했어요.');
     });
     alarmSync.current = controller;
     return () => { controller.dispose(); alarmSync.current = null; };
-  }, [accountId, applyNativeStatus, cloudSchedules, repository]);
+  }, [accountId, applyNativeStatus, characterId, cloudSchedules, repository]);
 
   const sync = useCallback((force = false) => alarmSync.current?.request(force) ?? Promise.resolve(undefined), []);
 
@@ -145,6 +147,12 @@ function Allit() {
         }
         schedules ??= account ? await account.schedules.cached() ?? await repository.list() : await repository.list();
         const schedule = schedules.find(item => item.id === action.id && onDate(item, action.date));
+        if (action.action === 'call' && schedule) {
+          activePhoto.current = action.key;
+          setTarget({ schedule, date: action.date, action });
+          setScreen('video-call');
+          return;
+        }
         if (action.action === 'photo' && schedule) {
           activePhoto.current = action.key;
           setTarget({ schedule, date: action.date, action });
@@ -180,7 +188,7 @@ function Allit() {
   function navigate(tab: BottomTabId) { if (!saving) setScreen(tab); }
   useEffect(()=>{
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
-      if(screen==='home')return false;
+      if(screen==='home'||screen==='video-call')return false;
       back(); return true;
     });return ()=>subscription.remove();
   },[screen,back]);
@@ -199,6 +207,25 @@ function Allit() {
     ? '휴대전화 알림과 정확한 알람을 허용하면 예약할 수 있어요.' : upcoming && !android ? '정각 알람은 설치형 안드로이드 앱에서 울려요.' : undefined);
 
   switch (screen) {
+    case 'video-call': {
+      const action = target?.action;
+      if (!action || !target?.schedule || !android) return null;
+      const bridge = android;
+      const schedule = target.schedule;
+      const time = action.due
+        ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true }).format(action.due)
+        : formatTime(schedule.hour, schedule.minute);
+      return <ActiveVideoCall key={action.key} callKey={action.key} bridge={bridge}
+        details={{ character: alarmCharacter(action.character ?? characterId), time, title: schedule.title }}
+        onDecision={async decision => {
+          await bridge.resolveVideoCall({ accountId, key: action.key, decision });
+          if (decision === 'photo') {
+            setTarget({ ...target, action: { ...action, action: 'photo' } });
+            setScreen('proof');
+          }
+        }}
+        onHome={() => { activePhoto.current = undefined; setTarget(undefined); setScreen('home'); consume(); }}/>;
+    }
     case 'home': return <HomeScreen characterId={account?.profile.character} onNavigate={navigate}
       onSettings={() => open('settings')}/>;
     case 'schedule': return <ScheduleListScreen registrationNotice={registrationNotice} onRegistrationNoticeConsumed={() => setRegistrationNotice(false)}
@@ -234,6 +261,14 @@ function Allit() {
 export default function App() {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.origin === 'https://alarm.allit.invalid') {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('kind') === 'video-call') {
+      const time = params.get('time') ?? '';
+      const [hour, minute] = time.split(':').map(Number);
+      return <VideoCallView stage="incoming"
+        details={{ character: alarmCharacter(params.get('character')), time: Number.isFinite(hour) && Number.isFinite(minute) ? formatTime(hour, minute) : time, title: params.get('title') ?? '' }}
+        onAccept={() => window.location.assign('/alarm-action/accept')}
+        onDecline={() => window.location.assign('/alarm-action/skip')}/>;
+    }
     return <RingingAlarmScreen time={params.get('time') ?? ''} title={params.get('title') ?? ''}
       onPhoto={() => window.location.assign('/alarm-action/photo')}
       onSkip={() => window.location.assign('/alarm-action/skip')} />;

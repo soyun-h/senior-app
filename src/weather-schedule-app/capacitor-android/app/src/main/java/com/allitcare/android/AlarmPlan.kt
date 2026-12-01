@@ -9,13 +9,15 @@ import java.time.ZoneOffset
 internal val koreaTime = ZoneOffset.ofHours(9)
 internal const val TEST_ID = "native-alarm-diagnostic"
 
-internal data class Occurrence(val id: String, val date: String, val due: Long, val title: String) {
+internal data class Occurrence(val id: String, val date: String, val due: Long, val title: String, val videoCall: Boolean = false, val character: String = "char1") {
     val key: String get() = "$id:$due"
 }
 
 internal class AlarmPlan(val raw: JSONObject) {
     val id = raw.getString("id").also { require(it.matches(Regex("[A-Za-z0-9_-]{1,120}")) && it != TEST_ID) }
     private val title = raw.getString("title").also { require(it.isNotBlank() && it.length <= 80) }
+    private val videoCall = raw.optString("notificationMethod") == "video-call"
+    private val character = raw.optString("alarmCharacter").takeIf { it.matches(Regex("char[1-5]")) } ?: "char1"
     private val time = LocalTime.of(raw.getInt("hour"), raw.getInt("minute"))
     private val rule = raw.getJSONObject("recurrence")
     private val mode = rule.getString("mode").also { require(it in setOf("once", "weekly", "range")) }
@@ -40,7 +42,7 @@ internal class AlarmPlan(val raw: JSONObject) {
             if (end != null && day > end) return null
             val due = day.atTime(time).toInstant(koreaTime).toEpochMilli()
             if (due > after && day !in completed && (mode != "weekly" || day.dayOfWeek.value in weekdays)) {
-                return Occurrence(id, day.toString(), due, title)
+                return Occurrence(id, day.toString(), due, title, videoCall, character)
             }
             day = day.plusDays(1)
         }

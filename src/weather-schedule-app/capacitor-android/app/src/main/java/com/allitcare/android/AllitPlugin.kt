@@ -144,6 +144,9 @@ class AllitPlugin : Plugin() {
         for (index in 0 until plans.length()) {
             val schedule = plans.getJSONObject(index)
             if (schedule.getBoolean("notificationsEnabled") && schedule.getString("notificationMethod") in setOf("alarm", "video-call")) {
+                if (schedule.getString("notificationMethod") == "video-call") {
+                    schedule.put("alarmCharacter", call.getString("characterId") ?: "char1")
+                }
                 enabled.put(schedule)
             }
         }
@@ -179,6 +182,10 @@ class AllitPlugin : Plugin() {
     }
 
     @PluginMethod fun actions(call: PluginCall) = checkedScope(call) { call.resolve(JSObject().put("items", AlarmActions.all(context))) }
+    @PluginMethod fun resolveVideoCall(call: PluginCall) = checkedScope(call) {
+        AlarmActions.resolveCall(context, call.getString("key").orEmpty(), call.getString("decision").orEmpty())
+        call.resolve()
+    }
     @PluginMethod fun acknowledge(call: PluginCall) = checkedScope(call) {
         AlarmActions.remove(context, call.getString("key").orEmpty()); call.resolve()
     }

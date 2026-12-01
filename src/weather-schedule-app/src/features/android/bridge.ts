@@ -6,7 +6,7 @@ export type ReservationOutcome = 'scheduled' | 'blocked' | 'failed' | 'unconfirm
 export type AlarmSyncResult = NativeStatus & {
   reservations?: { id: string; date: string; due: number; outcome: ReservationOutcome }[];
 };
-export type AlarmAction = { key: string; id: string; date: string; action: 'before' | 'confirm' | 'photo' | 'skip' };
+export type AlarmAction = { key: string; id: string; date: string; due?: number; character?: string; action: 'before' | 'confirm' | 'photo' | 'skip' | 'call' };
 export type ProofPhoto = { id: string; uri: string; capturedAt?: number };
 type AccountScope = { accountId?: string };
 type AllitEvents = {
@@ -21,10 +21,11 @@ type ListenerHandle = PluginListenerHandle & { ready?: Promise<void> };
 export type AndroidBridge = {
   status(): Promise<NativeStatus>;
   diagnostics(options: AccountScope): Promise<{ originAllowed: boolean; accountMatches: boolean }>;
-  sync(options: AccountScope & { schedules: Schedule[]; force?: boolean }): Promise<AlarmSyncResult>;
+  sync(options: AccountScope & { schedules: Schedule[]; force?: boolean; characterId?: string }): Promise<AlarmSyncResult>;
   requestNotifications(): Promise<NativeStatus>;
   openSettings(options: { kind: 'exact' | 'fullScreen' | 'notifications' }): Promise<void>;
   actions(options: AccountScope): Promise<{ items: AlarmAction[] }>;
+  resolveVideoCall(options: AccountScope & { key: string; decision: 'photo' | 'skip' }): Promise<void>;
   acknowledge(options: AccountScope & { key: string }): Promise<void>;
   pickContact(options: AccountScope): Promise<{ name?: string; phone?: string }>;
   takePhoto(options: AccountScope & { facing: 'front' | 'back' }): Promise<Partial<ProofPhoto>>;

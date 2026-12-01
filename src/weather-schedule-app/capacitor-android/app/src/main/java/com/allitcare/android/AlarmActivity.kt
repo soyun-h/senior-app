@@ -77,6 +77,7 @@ class AlarmActivity : Activity() {
                         "js" -> "application/javascript"
                         "css" -> "text/css"
                         "png" -> "image/png"
+                        "jpg", "jpeg" -> "image/jpeg"
                         "otf" -> "font/otf"
                         else -> return null
                     }
@@ -92,7 +93,9 @@ class AlarmActivity : Activity() {
         web.settings.allowContentAccess = false
         web.settings.blockNetworkLoads = true
         val url = Uri.parse("https://$ALARM_HOST/index.html").buildUpon()
-            .appendQueryParameter("time", time).appendQueryParameter("title", title).build()
+            .appendQueryParameter("time", time).appendQueryParameter("title", title)
+            .appendQueryParameter("kind", if (alarm.videoCall) "video-call" else "alarm")
+            .appendQueryParameter("character", alarm.character).build()
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
                 val uri = request.url
@@ -107,7 +110,8 @@ class AlarmActivity : Activity() {
                 if (view === alarmView && request.isForMainFrame && request.hasGesture() &&
                     request.url.scheme == "https" && request.url.authority == ALARM_HOST) {
                     when (request.url.path) {
-                        "/alarm-action/photo" -> finishAlarm(alarm, "photo")
+                        "/alarm-action/photo" -> if (!alarm.videoCall) finishAlarm(alarm, "photo") else Unit
+                        "/alarm-action/accept" -> if (alarm.videoCall) finishAlarm(alarm, "call") else Unit
                         "/alarm-action/skip" -> finishAlarm(alarm, "skip")
                     }
                 }
@@ -155,8 +159,13 @@ class AlarmActivity : Activity() {
         fun action(label: String, action: () -> Unit) {
             stack.addView(Button(this).apply { text = label; textSize = 19f; setOnClickListener { action() } })
         }
-        action("오늘은 건너뛰기") { finishAlarm(alarm, "skip") }
-        action("완료 사진 기록하기") { finishAlarm(alarm, "photo") }
+        if (alarm.videoCall) {
+            action("받기") { finishAlarm(alarm, "call") }
+            action("거절") { finishAlarm(alarm, "skip") }
+        } else {
+            action("오늘은 건너뛰기") { finishAlarm(alarm, "skip") }
+            action("완료 사진 기록하기") { finishAlarm(alarm, "photo") }
+        }
         setAlarmContent(stack)
     }
 
@@ -177,7 +186,7 @@ class AlarmActivity : Activity() {
     private fun finishAlarm(alarm: Occurrence, action: String) {
         if (actionPending) return
         if (AlarmService.current?.key != alarm.key) { render(); return }
-        try { AlarmActions.add(this, alarm.id, alarm.date, action, alarm.due) }
+        try { AlarmActions.add(this, alarm.id, alarm.date, action, alarm.due, alarm.character) }
         catch (error: Exception) { Toast.makeText(this, "확인 내용을 저장하지 못했어요.", Toast.LENGTH_LONG).show(); return }
         actionPending = true
         AlarmService.stop(this, alarm.key)
