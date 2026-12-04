@@ -1,0 +1,94 @@
+name: Build Android release AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code_1_unused:
+        description: 'I confirmed versionCode 1 is unused in Play Console for com.oneureun.app'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/release/oneureun-android' && inputs.version_code_1_unused
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: src/weather-schedule-app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/weather-schedule-app/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - run: npm ci
+      - name: Prepare the embedded release web bundle
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_ALLIT_SITE_URL: ${{ vars.EXPO_PUBLIC_ALLIT_SITE_URL }}
+          EXPO_PUBLIC_WEATHER_API_URL: ${{ vars.EXPO_PUBLIC_WEATHER_API_URL }}
+          ALLIT_PUBLIC_OPERATOR: ${{ vars.ALLIT_PUBLIC_OPERATOR }}
+          ALLIT_PUBLIC_PRIVACY_EMAIL: ${{ vars.ALLIT_PUBLIC_PRIVACY_EMAIL }}
+          ALLIT_PUBLIC_RETENTION: ${{ vars.ALLIT_PUBLIC_RETENTION }}
+        run: |
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_ALLIT_SITE_URL EXPO_PUBLIC_WEATHER_API_URL ALLIT_PUBLIC_OPERATOR ALLIT_PUBLIC_PRIVACY_EMAIL ALLIT_PUBLIC_RETENTION; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing Actions variable: $name"
+              exit 1
+            fi
+          done
+          npm run android:sync:release
+      - name: Build and verify the signed AAB
+        working-directory: src/weather-schedule-app/capacitor-android
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ALLIT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ALLIT_ANDROID_KEY_ALIAS: oneureun-upload
+          ALLIT_ANDROID_VERSION_CODE: '1'
+        run: |
+          if [[ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" || -z "$ALLIT_ANDROID_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Register both Android upload signing secrets before running this workflow."
+            exit 1
+          fi
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXX")"
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export ALLIT_ANDROID_KEYSTORE="$signing_dir/upload.p12"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$ALLIT_ANDROID_KEYSTORE"
+          unset ANDROID_UPLOAD_KEYSTORE_BASE64
+          export ALLIT_ANDROID_KEY_PASSWORD="$ALLIT_ANDROID_KEYSTORE_PASSWORD"
+
+          if ! keytool -list -storetype PKCS12 -keystore "$ALLIT_ANDROID_KEYSTORE" \
+            -storepass:env ALLIT_ANDROID_KEYSTORE_PASSWORD -alias "$ALLIT_ANDROID_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Cannot open the PKCS12 upload key with the configured password and alias."
+            exit 1
+          fi
+          ./gradlew --no-daemon :app:bundleRelease
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          LC_ALL=C jarsigner -verify "$bundle" > "$signing_dir/verification.txt"
+          if ! grep -Fxq 'jar verified.' "$signing_dir/verification.txt"; then
+            echo "::error::The AAB signature did not verify."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneureun-android-v1
+          path: src/weather-schedule-app/capacitor-android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
