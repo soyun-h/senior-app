@@ -18,14 +18,14 @@ const policy = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-
 const secured = index.replace(/<head(?:\s[^>]*)?>/i, head => `${head}\n<meta http-equiv="Content-Security-Policy" content="${policy}">\n<meta name="referrer" content="no-referrer">`);
 if (secured === index) throw new Error('The Expo HTML template has no head element');
 await writeFile(htmlFile, secured);
-await writeFile(new URL('../dist/delete-account.html', import.meta.url), secured.replace(/<title>[^<]*<\/title>/i, '<title>올잇 계정 및 데이터 삭제</title>'));
+await writeFile(new URL('../dist/delete-account.html', import.meta.url), secured.replace(/<title>[^<]*<\/title>/i, '<title>오느른 계정 및 데이터 삭제</title>'));
 if (process.env.EXPO_PUBLIC_ALLIT_ENVIRONMENT === 'release') {
   const path = new URL('../dist/privacy.html', import.meta.url);
   const privacy = await readFile(path, 'utf8');
   const { operator, email, retention } = deployment.privacyDetails(process.env);
   const escape = value => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const values = {
-    introduction: '이 개인정보 처리방침은 올잇의 계정 및 사용자 데이터 처리 방식을 설명합니다.',
+    introduction: '이 개인정보 처리방침은 오느른의 계정 및 사용자 데이터 처리 방식을 설명합니다.',
     retention: escape(retention),
     operator: `운영자 ${escape(operator)} · 개인정보 문의 ${escape(email)}. 계정 삭제는 아래 온라인 절차에서 요청할 수 있습니다.`,
   };

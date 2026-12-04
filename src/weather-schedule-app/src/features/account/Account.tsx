@@ -155,7 +155,7 @@ export function AccountGate({ children, onBack }: { children: ReactNode; onBack(
     <Text style={styles.text}>현재 빌드에 Supabase 공개 연결 정보가 설정되어 있지 않아요.</Text>
   </Frame>;
   if (deleted) return <Frame title="계정 삭제 완료"><Text style={styles.text}>계정과 서버에 저장한 데이터가 삭제됐어요.</Text></Frame>;
-  if (!ready || scope !== scopeKey) return <Frame title="올잇">
+  if (!ready || scope !== scopeKey) return <Frame title={externalDelete ? '오느른' : '올잇'}>
     {scopeFailed ? <><Text accessibilityRole="alert" style={styles.text}>{notice}</Text>
       <AccountButton title="다시 시도" onPress={() => setRetryScope(value => value + 1)}/></> : <ActivityIndicator accessibilityLabel="로그인 상태 확인 중"/>}
   </Frame>;
@@ -331,7 +331,7 @@ function SignedIn({ session, children, onSignOut }: { session: Session; children
   }
 
   if (externalDelete) return <Frame title="계정 및 데이터 삭제">
-    <Text style={styles.text}>프로필, 설정, 보호자, 일정과 완료 기록, 대화, 올잇에 저장된 사진과 계정이 삭제됩니다. 삭제 후 복구할 수 없습니다. 이미 보낸 사진은 수신자의 메시지 앱에 남을 수 있습니다.</Text>
+    <Text style={styles.text}>프로필, 설정, 보호자, 일정과 완료 기록, 대화, 오느른에 저장된 사진과 계정이 삭제됩니다. 삭제 후 복구할 수 없습니다. 이미 보낸 사진은 수신자의 메시지 앱에 남을 수 있습니다.</Text>
     {confirm ? <AccountButton title="계정과 데이터 최종 삭제" disabled={busy} onPress={() => {
       setBusy(true); setNotice('');
       void remove().catch(error => setNotice(error.message)).finally(() => setBusy(false));
