@@ -41,10 +41,10 @@ npm run android:sync
 cd capacitor-android
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.allitcare.android.debug/com.allitcare.android.MainActivity
+adb shell am start -n com.oneureun.app.debug/com.oneureun.app.MainActivity
 ```
 
-`assembleRelease`는 서명 전 릴리스 APK를 생성한다. debug 패키지는 `com.allitcare.android.debug`, 릴리스는 `com.allitcare.android`다. 시험 조작 UI와 HTTP 루프백은 디버그 빌드에서만 제공한다.
+`assembleRelease`는 서명 전 릴리스 APK를 생성한다. debug 패키지는 `com.oneureun.app.debug`, 릴리스는 `com.oneureun.app`다. 시험 조작 UI와 HTTP 루프백은 디버그 빌드에서만 제공한다.
 
 ## ADB Live Reload
 
@@ -56,7 +56,7 @@ npm run android:live
 cd capacitor-android
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.allitcare.android.debug/com.allitcare.android.MainActivity
+adb shell am start -n com.oneureun.app.debug/com.oneureun.app.MainActivity
 ```
 
 네이티브 코드·매니페스트를 바꾸면 APK를 빌드해 다시 설치한다. 작업 뒤 `adb reverse --remove tcp:8090`을 실행하고 `npm run android:sync`로 다음 내장 빌드를 준비한다.
@@ -108,7 +108,7 @@ Google Play 배포 전에는 앱 유형에 맞는 정확한 알람, 전체 화�
 | 구분 | 설정 |
 | --- | --- |
 | 계정 삭제 Edge Function CORS | 내장 APK의 `https://localhost`는 코드에 허용되어 있다. 별도 웹 브라우저에서 `http://localhost:8080` 또는 `http://localhost:8090`을 쓰면 개발 프로젝트의 `ALLIT_EDGE_ALLOW_LOCAL_DEV=1`을 사용한다. |
-| Supabase OAuth Redirect | **Authentication → URL Configuration → Redirect URLs**에 디버그 APK의 `com.allitcare.android.debug.oauth://auth/callback`을 추가한다. 릴리스 패키지는 `com.allitcare.android.oauth://auth/callback`을 쓴다. |
+| Supabase OAuth Redirect | **Authentication → URL Configuration → Redirect URLs**에 디버그 APK의 `com.oneureun.app.debug.oauth://auth/callback`을 추가한다. 릴리스 패키지는 `com.allitcare.android.oauth://auth/callback`을 쓴다. |
 | Google·카카오 공급자 콜백 | `https://<PROJECT_REF>.supabase.co/auth/v1/callback`이다. |
 | REST·Storage | 인증 사용자의 JWT와 RLS를 적용한다. APK의 `https://localhost` 사전 요청은 개발 프로젝트에서 응답했다. |
 

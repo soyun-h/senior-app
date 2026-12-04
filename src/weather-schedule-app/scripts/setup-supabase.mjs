@@ -262,9 +262,9 @@ async function main() {
   const config = await readFile(configPath, 'utf8');
   const localProjectId = config.match(/^project_id\s*=\s*".+"$/m)?.[0];
   if (!localProjectId) throw new Error('Missing the local Supabase project identifier.');
-  const redirects = ['com.allitcare.android.oauth://auth/callback'];
+  const redirects = ['com.oneureun.app.oauth://auth/callback'];
   if (site) redirects.push(site.href, new URL('index.html', site).href, new URL('delete-account.html', site).href);
-  if (profile === 'development') redirects.push('com.allitcare.android.debug.oauth://auth/callback',
+  if (profile === 'development') redirects.push('com.oneureun.app.debug.oauth://auth/callback',
     'http://localhost:8080/', 'http://localhost:8080/delete-account.html',
     'http://localhost:8090/', 'http://localhost:8090/delete-account.html');
   const configDiff = () => json(['config', 'diff', `--remote=${ref}`]);

@@ -1,4 +1,4 @@
-package com.allitcare.android
+package com.oneureun.app
 
 import android.app.Activity
 import android.app.KeyguardManager

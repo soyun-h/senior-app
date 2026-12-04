@@ -6,8 +6,8 @@ if (!['local', 'live', 'pages'].includes(mode)) throw new Error('Invalid ALLIT_A
 const pages = mode === 'pages' ? siteUrl(process.env.EXPO_PUBLIC_ALLIT_SITE_URL ?? '') : undefined;
 
 const config: CapacitorConfig = {
-  appId: 'com.allitcare.android',
-  appName: '올잇',
+  appId: 'com.oneureun.app',
+  appName: '오느른',
   webDir: 'dist',
   loggingBehavior: 'none',
   android: { path: 'capacitor-android' },

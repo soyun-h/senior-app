@@ -11,7 +11,7 @@ if (releaseSigning.any { it } && !releaseSigning.every { it }) {
 }
 
 android {
-    namespace = "com.allitcare.android"
+    namespace = "com.oneureun.app"
     compileSdk = rootProject.ext.compileSdkVersion
     buildFeatures { buildConfig true }
     compileOptions {
@@ -20,7 +20,7 @@ android {
         coreLibraryDesugaringEnabled true
     }
     defaultConfig {
-        applicationId "com.allitcare.android"
+        applicationId "com.oneureun.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode ((System.getenv('ALLIT_ANDROID_VERSION_CODE') ?: '1').toInteger())

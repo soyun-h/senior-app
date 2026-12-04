@@ -1,4 +1,4 @@
-package com.allitcare.android
+package com.oneureun.app
 
 import android.Manifest
 import android.app.Activity

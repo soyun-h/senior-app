@@ -50,8 +50,8 @@ CLI 로그인은 팀의 관리 권한으로 한다. 빌드 단계에서 이 인�
 | Google과 카카오 개발자 콘솔의 Callback / Redirect URI | `https://<PROJECT_REF>.supabase.co/auth/v1/callback` |
 | Google Web application의 Authorized JavaScript origins | Pages origin만 입력. 예시 `https://<OWNER>.github.io` |
 | Supabase **Authentication → URL Configuration → Site URL** | `<SITE_URL>` |
-| Supabase **Redirect URLs** | `<SITE_URL>`, `<SITE_URL>index.html`, `<SITE_URL>delete-account.html`, `com.allitcare.android.oauth://auth/callback` |
-| 개발 프로젝트에만 추가하는 Redirect | `com.allitcare.android.debug.oauth://auth/callback`, `http://localhost:8080/`, `http://localhost:8080/delete-account.html`, `http://localhost:8090/`, `http://localhost:8090/delete-account.html` |
+| Supabase **Redirect URLs** | `<SITE_URL>`, `<SITE_URL>index.html`, `<SITE_URL>delete-account.html`, `com.oneureun.app.oauth://auth/callback` |
+| 개발 프로젝트에만 추가하는 Redirect | `com.oneureun.app.debug.oauth://auth/callback`, `http://localhost:8080/`, `http://localhost:8080/delete-account.html`, `http://localhost:8090/`, `http://localhost:8090/delete-account.html` |
 
 **Google**은 팀의 Google Auth Platform에서 Branding·Audience를 설정하고 **Clients → Create client → Web application**을 만든다. 위 Callback URI 및 웹 origin을 입력한다. Testing 상태라면 검증 계정을 Test users로 등록한다. Client ID와 Client Secret을 새 Supabase 프로젝트의 **Authentication → Sign In / Providers → Google**에 입력해 활성화한다. 공개 출시 전 앱 공개 상태와 필요한 동의 화면 심사를 확인한다. [Google OAuth 공식 문서](https://developers.google.com/identity/protocols/oauth2/web-server) · [Supabase Google 로그인](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
 
@@ -87,12 +87,10 @@ node --env-file=.env.development.local --run android:sync
 
 ## 6. Android APK 및 AAB
 
-출시 빌드는 최신 웹 번들을 APK/AAB에 내장한다. 팀의 Android 업로드 키를 프로젝트 외부에 만든다. 기존 앱을 업데이트하는 경우 기존 업로드 키와 패키지 ID를 사용하고 `versionCode`를 올린다.
+출시 빌드는 최신 웹 번들을 APK/AAB에 내장한다. Play Console의 오느른 패키지 `com.oneureun.app`에 등록된 업로드 키를 사용한다. 업로드 이력이 있으면 이전에 사용한 값보다 큰 미사용 `versionCode`를 설정한다.
 
 ```bash
 cd src/weather-schedule-app
-keytool -genkeypair -v -keystore /path/to/team-upload.p12 -storetype PKCS12 \
-  -alias allit-upload -keyalg RSA -keysize 2048 -validity 10000
 npm run android:sync:release
 cd capacitor-android
 (
@@ -103,12 +101,14 @@ cd capacitor-android
   read -rsp 'Keystore password: ' ALLIT_ANDROID_KEYSTORE_PASSWORD
   printf '\n'
   export ALLIT_ANDROID_KEYSTORE_PASSWORD
-  export ALLIT_ANDROID_KEY_PASSWORD="$ALLIT_ANDROID_KEYSTORE_PASSWORD"
+  read -rsp 'Key password: ' ALLIT_ANDROID_KEY_PASSWORD
+  printf '\n'
+  export ALLIT_ANDROID_KEY_PASSWORD
   ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
 )
 ```
 
-Windows에서는 `gradlew.bat`와 해당 셸의 보안 입력을 사용한다. 출력은 `app/build/outputs/apk/release/`의 APK와 `app/build/outputs/bundle/release/app-release.aab`다. 로컬 설치는 서명된 APK로 검증하고 Play Console에는 서명된 AAB를 올린다. 현재 코드의 패키지명은 `com.allitcare.android`, target SDK는 36이다. Android Studio의 **Generate Signed Bundle / APK**에서도 팀 키를 선택할 수 있다. [Android 서명 공식 문서](https://developer.android.com/studio/publish/app-signing) · [Google Play target API](https://support.google.com/googleplay/android-developer/answer/11926878)
+Windows에서는 `gradlew.bat`와 해당 셸의 보안 입력을 사용한다. 출력은 `app/build/outputs/apk/release/`의 APK와 `app/build/outputs/bundle/release/app-release.aab`다. 로컬 설치는 서명된 APK로 검증하고 Play Console에는 서명된 AAB를 올린다. 현재 코드의 패키지명은 `com.oneureun.app`, target SDK는 36이다. Android Studio의 **Generate Signed Bundle / APK**에서도 팀 키를 선택할 수 있다. [Android 서명 공식 문서](https://developer.android.com/studio/publish/app-signing) · [Google Play target API](https://support.google.com/googleplay/android-developer/answer/11926878)
 
 ## 7. 실제 환경 검증
 

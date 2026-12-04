@@ -12,12 +12,14 @@
 | Supabase Redirect URLs, Pages 기본 화면 | `https://soyun-h.github.io/senior-app/` |
 | Supabase Redirect URLs, 직접 index.html 주소도 사용한다면 | `https://soyun-h.github.io/senior-app/index.html` |
 | Supabase Redirect URLs, 외부 삭제 화면 | `https://soyun-h.github.io/senior-app/delete-account.html` |
-| Supabase Redirect URLs, Android 릴리스 | `com.allitcare.android.oauth://auth/callback` |
-| Supabase Redirect URLs, Android debug | `com.allitcare.android.debug.oauth://auth/callback` |
+| Supabase Redirect URLs, Android 릴리스 | `com.oneureun.app.oauth://auth/callback` |
+| Supabase Redirect URLs, Android debug | `com.oneureun.app.debug.oauth://auth/callback` |
 | 로컬 브라우저를 8080에서 테스트할 때 추가 | `http://localhost:8080/`, `http://localhost:8080/delete-account.html` |
 | 로컬 브라우저를 8090에서 테스트할 때 추가 | `http://localhost:8090/`, `http://localhost:8090/delete-account.html` |
 
-Android는 `applicationId`에 `.oauth`를 붙인 URI를 처리한다. 패키지명은 릴리스 `com.allitcare.android`, 디버그 `com.allitcare.android.debug`다. 이번 방식은 Google Android SDK와 Kakao Android SDK의 네이티브 로그인을 사용하지 않고 Supabase의 웹 OAuth를 외부 시스템 브라우저에서 연다. 공급업체의 웹 OAuth 클라이언트에 Android 서명 SHA-1, Kakao 네이티브 키나 앱 링크 파일을 등록할 필요는 없다. 사용자가 WebView에서 대기한 채 시스템 브라우저에서 인증을 마치면 앱으로 돌아오고, PKCE 코드를 세션으로 교환한다. Custom URI가 앱을 열어도 로컬 PKCE 검증값이 없으면 세션이 발급되지 않는다. [Supabase Redirect 설정](https://supabase.com/docs/guides/auth/redirect-urls) · [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
+Android는 `applicationId`에 `.oauth`를 붙인 URI를 처리한다. 패키지명은 릴리스 `com.oneureun.app`, 디버그 `com.oneureun.app.debug`다. 이번 방식은 Google Android SDK와 Kakao Android SDK의 네이티브 로그인을 사용하지 않고 Supabase의 웹 OAuth를 외부 시스템 브라우저에서 연다. 공급업체의 웹 OAuth 클라이언트에 Android 서명 SHA-1, Kakao 네이티브 키나 앱 링크 파일을 등록할 필요는 없다. 사용자가 WebView에서 대기한 채 시스템 브라우저에서 인증을 마치면 앱으로 돌아오고, PKCE 코드를 세션으로 교환한다. Custom URI가 앱을 열어도 로컬 PKCE 검증값이 없으면 세션이 발급되지 않는다. [Supabase Redirect 설정](https://supabase.com/docs/guides/auth/redirect-urls) · [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
+
+기존 패키지의 앱도 계속 테스트한다면 Supabase에 새 Redirect URL을 추가할 때 기존 앱의 Redirect URL도 유지한다. 새 패키지로 설치한 앱은 기존 패키지의 기기 저장소와 별도로 동작한다.
 
 ## Google Auth Platform
 

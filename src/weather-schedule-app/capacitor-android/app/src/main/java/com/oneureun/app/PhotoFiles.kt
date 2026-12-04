@@ -1,4 +1,4 @@
-package com.allitcare.android
+package com.oneureun.app
 
 import android.content.Context
 import android.graphics.Bitmap

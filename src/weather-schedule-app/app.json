@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "날씨와 일정",
+    "name": "오느른",
     "slug": "weather-schedule-app",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.allitcare.dev",
+      "package": "com.oneureun.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

@@ -3,15 +3,18 @@ import test from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import { parseCallback, socialLoginOptions, verifierKey } from '../src/features/account/oauthCallback.ts';
 
-const native = 'com.allitcare.android.debug.oauth://auth/callback';
+const native = 'com.oneureun.app.debug.oauth://auth/callback';
+const release = 'com.oneureun.app.oauth://auth/callback';
 const web = 'https://release-team.example/allit/delete-account.html';
 const now = 1800000000000;
 const pending = { provider: 'google', redirect: native, started: now - 500 };
 
-test('PKCE accepts only the expected debug or hosted path', () => {
+test('PKCE accepts only the expected release, debug or hosted path', () => {
   assert.deepEqual(parseCallback(`${native}?code=example_code`, pending, now), { code: 'example_code' });
   assert.deepEqual(parseCallback(`${web}?code=web-code`, { ...pending, redirect: web }, now), { code: 'web-code' });
-  assert.equal(parseCallback('com.allitcare.android.oauth://auth/callback?code=code', pending, now), undefined);
+  assert.deepEqual(parseCallback(`${release}?code=release-code`, { ...pending, redirect: release }, now), { code: 'release-code' });
+  assert.equal(parseCallback(`${release}?code=code`, pending, now), undefined);
+  assert.equal(parseCallback('com.allitcare.android.oauth://auth/callback?code=code', { ...pending, redirect: release }, now), undefined);
   assert.equal(parseCallback('https://release-team.example/delete-account.html?code=code', { ...pending, redirect: web }, now), undefined);
   assert.equal(parseCallback('https://release-team.example.evil.example/allit/delete-account.html?code=code', { ...pending, redirect: web }, now), undefined);
 });

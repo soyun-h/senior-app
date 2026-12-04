@@ -1,4 +1,4 @@
-package com.allitcare.android
+package com.oneureun.app
 
 import android.app.Notification
 import android.app.NotificationManager
@@ -146,7 +146,7 @@ class AlarmService : Service() {
     companion object {
         const val CHANNEL = "allit-alarm-due"
         private const val NOTIFICATION_ID = 2502
-        private const val STOP = "com.allitcare.android.STOP_RING"
+        private const val STOP = "com.oneureun.app.STOP_RING"
         @Volatile private var instance: AlarmService? = null
         @Volatile internal var current: Occurrence? = null
             private set
