@@ -1,6 +1,6 @@
 # Google 및 카카오 인증 설정
 
-이 문서는 기존 개발 환경의 검증 주소를 포함한다. 출시팀은 새 프로젝트 기준의 [출시 가이드](RELEASE_GUIDE.md)에서 입력값을 확인한다.
+오느른 출시는 기존 Supabase `today` 프로젝트를 사용한다. 아래 주소와 현재 운영 설정은 [출시 가이드](RELEASE_GUIDE.md)를 참고한다. 공급업체 설정 절차는 승인된 변경이나 새 환경 구성 시 사용한다.
 
 ## Redirect URI
 
@@ -40,10 +40,10 @@ Android는 `applicationId`에 `.oauth`를 붙인 URI를 처리한다. 패키지�
 ## 빌드와 테스트
 
 - 위 로컬 웹 Redirect를 시험하려면 앱 폴더에서 `npx expo start --web --localhost --port 8080`을 실행하고 `http://localhost:8080/`으로 연다. Android에서의 복귀 주소는 로컬 웹 서버를 사용하는 경우에도 앱 패키지의 Deep Link다.
-- Pages GitHub Actions를 운영자가 추가하거나 사용하는 경우 Repository Variables에 `EXPO_PUBLIC_SUPABASE_URL`과 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`를 등록하고 `npm run build:web:pages` 스텝의 환경변수로 넘긴다. `src/weather-schedule-app/dist`가 배포 산출물이다. OAuth 비밀값은 공급업체 설정에만 들어간다. 기존 원격 설정은 이번 작업에서 수정하지 않았다.
+- Pages GitHub Actions를 운영자가 추가하거나 사용하는 경우 Repository Variables에 `EXPO_PUBLIC_SUPABASE_URL`과 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`를 등록하고 `npm run build:web:release` 스텝의 환경변수로 넘긴다. `src/weather-schedule-app/dist`가 배포 산출물이다. OAuth 비밀값은 공급업체 설정에만 들어간다. 기존 원격 설정은 이번 작업에서 수정하지 않았다.
 - 로컬 Android에서 `npm run android:sync` 후 Gradle APK를 빌드한다. Pages URL을 불러오는 APK는 `npm run build:web:pages && npm run android:pages` 후 빌드한다. Linux 실행은 [ANDROID_DEVELOPMENT.md](ANDROID_DEVELOPMENT.md)를 참고한다.
-- 배포 예정 개인정보 처리방침은 `https://soyun-h.github.io/senior-app/privacy.html`, 외부 삭제 화면은 `https://soyun-h.github.io/senior-app/delete-account.html`이다. 배포 전에 개인정보 처리방침의 운영자, 담당 이메일과 보관 정책을 확정한다.
-- 지정된 기본 Pages 주소는 공개 조회에서 HTTP 404를 반환했다. 로컬 정적 빌드에서 `/senior-app/` 아래의 앱 진입점과 두 페이지를 검증했다. 배포 후 세 URL의 실제 응답과 웹 OAuth 복귀를 다시 확인한다.
+- 공개 개인정보 처리방침은 `https://soyun-h.github.io/senior-app/privacy.html`, 외부 삭제 화면은 `https://soyun-h.github.io/senior-app/delete-account.html`이다. 배포 전에 개인정보 처리방침의 운영자, 담당 이메일과 보관 정책을 확정한다.
+- 2026년 12월 8일 공개 조회에서 기본 화면과 두 정책 페이지가 HTTP 200을 반환했다. 정책 페이지의 서비스명은 [출시 가이드](RELEASE_GUIDE.md#현재-출시-환경)의 배포 상태를 참고한다. 새 배포가 있을 때는 세 URL의 응답과 웹 OAuth 복귀를 다시 확인한다.
 - 두 페이지를 실제로 배포하고 테스트한 후 Play Console의 앱 콘텐츠 및 Data safety에서 개인정보 처리방침과 외부 계정 삭제 주소를 사용한다. [Google Play 계정 삭제 요구사항](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)
 - 각 제공업체에서 신규 가입·기존 계정·취소를 각각 확인한다. Android 브라우저에서 로그인 진행 중 앱을 배경으로 보낸 경우와 `am kill`로 프로세스를 종료한 경우도 시험한다. 이미 소비한 콜백, 다른 URI, 코드 없이 돌아온 경우를 검사하고, 앱 재시작 및 토큰 만료 후 세션을 확인한다. 전경에서 돌아온 뒤 로그인 화면의 **로그인 취소**로 대기 중인 요청을 취소할 수 있다.
 - Android에서는 세션과 진행 중인 로그인별 PKCE 검증값을 Keystore AES-GCM 저장소에 보관한다. 독립 웹에서는 IndexedDB를 사용한다. 취소하면 대기 중인 요청과 해당 PKCE 검증값이 제거된다. 웹에서 동일 Pages origin의 코드가 공유되는 점을 고려해 신뢰할 수 있는 콘텐츠만 동일 origin에 게시한다.

@@ -1,4 +1,4 @@
-# 올잇 Android 개발 및 실행
+# 오느른 Android 개발 및 실행
 
 로컬 `dev`는 허소윤의 Expo 앱을 기반으로 한다. 문한나의 캐릭터·대화·녹음과 김가은의 사진 인증·음성 프로토타입을 함께 사용했다. `design`과 `wireframe`의 여섯 원본은 `design/individual/<이름>/` 및 `wireframes/<이름>/`에 있다.
 
@@ -67,7 +67,7 @@ adb shell am start -n com.oneureun.app.debug/com.oneureun.app.MainActivity
 | --- | --- |
 | `src/weather-schedule-app/App.tsx`, `src/features/schedules`, `src/screens` | 기존 일정 모델과 AsyncStorage 사용, 일정 편집·완료와 네이티브 예약 동기화, 보호자 및 사진 인증 화면 |
 | `src/weather-schedule-app/src/features/android` | 브리지 타입과 네이티브 기능 호출, 보호자와 사진 기록의 앱 내 저장 |
-| `src/weather-schedule-app/capacitor-android/app/src/main/java/com/allitcare/android` | `AllitPlugin`, `MainActivity`, 알람 예약·수신기·서비스·확인 화면, 사진 파일 관리 |
+| `src/weather-schedule-app/capacitor-android/app/src/main/java/com/oneureun/app` | `AllitPlugin`, `MainActivity`, 알람 예약·수신기·서비스·확인 화면, 사진 파일 관리 |
 | `src/weather-schedule-app/capacitor.config.ts`, `app.config.ts`, `scripts/web-policy.mjs` | 웹 내장·GitHub Pages·Live Reload 설정 및 웹 콘텐츠 정책 |
 
 일정과 완료 기록은 기존 AsyncStorage에 저장한다. 보호자와 인증 기록도 같은 저장 기술을 사용한다. Android 예약 정보와 미반영 알람 조작은 앱 전용 SharedPreferences에 보관한다. 반복 일정은 날짜별 완료 여부를 봐서 다음 알람을 예약한다. 사진 파일은 앱 전용 디렉터리에 보관하고, 시스템 카메라와 메시지 앱에 선택한 파일만 `content://` URI로 일시 공유한다.
@@ -108,13 +108,13 @@ Google Play 배포 전에는 앱 유형에 맞는 정확한 알람, 전체 화�
 | 구분 | 설정 |
 | --- | --- |
 | 계정 삭제 Edge Function CORS | 내장 APK의 `https://localhost`는 코드에 허용되어 있다. 별도 웹 브라우저에서 `http://localhost:8080` 또는 `http://localhost:8090`을 쓰면 개발 프로젝트의 `ALLIT_EDGE_ALLOW_LOCAL_DEV=1`을 사용한다. |
-| Supabase OAuth Redirect | **Authentication → URL Configuration → Redirect URLs**에 디버그 APK의 `com.oneureun.app.debug.oauth://auth/callback`을 추가한다. 릴리스 패키지는 `com.allitcare.android.oauth://auth/callback`을 쓴다. |
+| Supabase OAuth Redirect | **Authentication → URL Configuration → Redirect URLs**에 디버그 APK의 `com.oneureun.app.debug.oauth://auth/callback`을 추가한다. 릴리스 패키지는 `com.oneureun.app.oauth://auth/callback`을 쓴다. |
 | Google·카카오 공급자 콜백 | `https://<PROJECT_REF>.supabase.co/auth/v1/callback`이다. |
 | REST·Storage | 인증 사용자의 JWT와 RLS를 적용한다. APK의 `https://localhost` 사전 요청은 개발 프로젝트에서 응답했다. |
 
 Pages를 게시하면 삭제 함수의 `ALLIT_WEB_ORIGIN`에 해당 사이트의 HTTPS origin만 지정한다. Pages 없이 앱을 검증할 때는 비워도 된다. `setup:supabase`에서 `development`를 선택하면 공개 사이트 입력을 생략할 수 있다. 이 경우 기존 Supabase Site URL을 유지한다.
 
-생성된 시험용 APK는 `src/weather-schedule-app/capacitor-android/app/build/outputs/apk/local-test/`에서 찾을 수 있다.
+아래는 이전 패키지로 생성한 **과거 시험 APK**의 기록이다. 현재 출시·디버그 패키지는 위의 `com.oneureun.app`, `com.oneureun.app.debug`를 따른다. 당시 시험용 APK는 `src/weather-schedule-app/capacitor-android/app/build/outputs/apk/local-test/`에서 찾을 수 있다.
 
 - `allit-native-test.apk`는 `com.allitcare.android.regression`이며, 로그인이 없는 별도 기기 전용 시험 빌드다. 알람·카메라·연락처·MMS 작성·음성 서비스를 먼저 확인한다.
 - `allit-supabase-test.apk`는 개발용 Supabase를 연결한 `com.allitcare.android.debug`다. 로그인 버튼과 외부 브라우저를 확인할 수 있다. 앱 복귀와 계정별 데이터 검증은 개발 DB 및 함수 적용과 디버그 Redirect 등록이 끝난 뒤 진행한다.

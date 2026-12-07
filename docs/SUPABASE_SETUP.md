@@ -1,6 +1,6 @@
 # Supabase 프로젝트 설정
 
-이 문서는 CLI 개별 명령을 확인하기 위한 보조 문서다. 새 프로젝트의 초기화와 출시 빌드는 [RELEASE_GUIDE.md](RELEASE_GUIDE.md)의 `npm run setup:supabase` 절차를 따른다. 기존 연결 프로젝트는 개발·시험 전용이다.
+이 문서는 CLI 개별 명령을 확인하기 위한 보조 문서다. 새 프로젝트의 초기화와 출시 빌드는 [RELEASE_GUIDE.md](RELEASE_GUIDE.md)의 `npm run setup:supabase` 절차를 따른다. 이번 출시는 기존 `today`를 재사용한다. 아래 초기화 및 변경 명령은 별도 승인을 받은 대상에만 적용한다. 이전 개발 인계 문서의 `Test Project`는 당시 검증 환경이다.
 
 ## 공개 클라이언트 설정
 
